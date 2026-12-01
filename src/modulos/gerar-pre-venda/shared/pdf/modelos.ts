@@ -115,6 +115,84 @@ export const MODELOS: ModeloPedido[] = [
       'As páginas de "Previsão Pagamento" são ignoradas.'
     ],
     adicionadoEm: 'outubro de 2026'
+  },
+  {
+    id: 'ciss',
+    nome: 'Modelo Supermercado Juma',
+    emitidoPor: 'CISSPoder · Ordem de Compra',
+    reconhece: 'Título "Ordem de Compra Nº" no topo de cada página e tabela com "Quantidade Solicitada" e "Valor Embalag".',
+    descricao: 'Ordem de compra dos Supermercados Juma (sistema CISSPoder). Um pedido por PDF, para uma loja; os itens continuam na página seguinte e os totais ficam na última.',
+    unidade: 'Quantidade em embalagens (Qtd. Fornecedor) e preço por unidade (Valor Unit. Líquido), como no Supermercado DB.',
+    conversao: 'Normalmente "Pedido em caixa": o valor da unidade é multiplicado pela quantidade da caixa do ERP.',
+    cabecalho: [
+      { campo: 'Nº do pedido de compra', onde: '"Ordem de Compra Nº 57045"' },
+      { campo: 'Loja', onde: '"Empresa: MERCADO JUMA EXPRESS"' },
+      { campo: 'Cliente (CNPJ da loja)', onde: '"CNPJ: 08.067.289/0008-44" (linha da Inscrição)' },
+      { campo: 'Fornecedor', onde: '"Fornecedor: 1043077 - HAGE INDUSTRIA…" (o PDF não traz o CNPJ do fornecedor)' },
+      { campo: 'Datas', onde: '"Emitido em" e "Dias p/ Entrega"' },
+      { campo: 'Total para conferência', onde: 'Última página: "Valor Liquído" e "Valor Total"' }
+    ],
+    colunas: [
+      { nome: 'Código Barras', uso: 'código de barras (busca no ERP)' },
+      { nome: 'Código Int. Fornecedor', uso: 'referência do fornecedor' },
+      { nome: 'Qtd. Fornecedor', uso: 'quantidade (embalagens)' },
+      { nome: 'Emb. Fornecedor', uso: 'embalagem' },
+      { nome: 'Código Produto', uso: 'código do cliente' },
+      { nome: 'Quantidade Solicitada', uso: 'unidades (calcula a caixa)' },
+      { nome: 'Descrição do Produto', uso: 'descrição (conferência)' },
+      { nome: 'Valor Unitário' },
+      { nome: 'Valor Embalag' },
+      { nome: 'Valor Unit. Líquido', uso: 'valor unitário' },
+      { nome: 'Valor Total Líquido', uso: 'total (conferência)' }
+    ],
+    exemplo: [
+      ['7898969595025', '000221', '1,00', 'CX', '52664', '15,00', 'ACUCAR COCO VIVA VITTA 250G', '15,100', '205,55', '13,703', '205,55'],
+      ['7898717042337', '', '20,00', 'CX', '54641', '400,00', 'BISC FAZENDEIRO ROSCA 300G CHOCOLATE', '2,990', '59,80', '2,990', '1.196,00']
+    ],
+    observacoes: [
+      'Confere a soma dos itens com o "Valor Liquído" do PDF e avisa se faltar item.',
+      'A caixa de cada item é Quantidade Solicitada ÷ Qtd. Fornecedor (ex.: 400 ÷ 20 = 20).',
+      'Como o PDF não traz o CNPJ do fornecedor, não há o aviso de fornecedor diferente da conexão: confira o banco escolhido.'
+    ],
+    adicionadoEm: 'dezembro de 2026'
+  },
+  {
+    id: 'cissVitoria',
+    nome: 'Modelo Supermercado Vitória',
+    emitidoPor: 'CISSPoder · Ordem de Compra (SM Vitória)',
+    reconhece: 'Título "Ordem de Compra … Nº" e tabela com as colunas "Pedido Definido" e "Valor Negoc.".',
+    descricao: 'Ordem de compra do Supermercado Vitória (Medeiros Comércio de Alimentos, sistema CISSPoder). Um pedido por PDF, para uma loja. É outro layout do mesmo sistema do Supermercado Juma.',
+    unidade: 'Quantidade em caixas (Quantidade Solic. EMB) e preço por unidade (Valor Negoc.), como no Supermercado DB.',
+    conversao: 'Normalmente "Pedido em caixa": o valor da unidade é multiplicado pela quantidade da caixa do ERP.',
+    cabecalho: [
+      { campo: 'Nº do pedido de compra', onde: '"Ordem de Compra - SM Vitória III Nº 241275"' },
+      { campo: 'Loja', onde: '"Empresa: Supermercado Vitória - Torquato"' },
+      { campo: 'Cliente (CNPJ da loja)', onde: '"CNPJ: 03.483.863/0001-55" (linha da Inscrição)' },
+      { campo: 'Fornecedor', onde: '"Fornecedor: 1009472 - HAGE INDUSTRIA…" (o PDF não traz o CNPJ do fornecedor)' },
+      { campo: 'Datas', onde: '"Emitido em" e "Dias p/ Entrega"' },
+      { campo: 'Total para conferência', onde: 'Rodapé: "Valor Liquído" e "Valor Total"' }
+    ],
+    colunas: [
+      { nome: 'Código Produto', uso: 'código do cliente' },
+      { nome: 'Código EAN', uso: 'código de barras (busca no ERP)' },
+      { nome: 'Descrição do Produto', uso: 'descrição (conferência)' },
+      { nome: 'Pedido Definido', uso: 'unidades (calcula a caixa)' },
+      { nome: 'Grama Prod' },
+      { nome: 'Quantidade Solic. EMB', uso: 'quantidade (caixas)' },
+      { nome: 'Valor Negoc.', uso: 'valor unitário' },
+      { nome: 'Vlr Total Pedido', uso: 'total (conferência)' }
+    ],
+    exemplo: [
+      ['52518', '7898717042351', 'BOLACHA MOTOR FAZENDEIRO 300G', '100,000', '20,000', '5,000', '3,49', '349,00'],
+      ['41940', '7898717041408', 'COMPOSTO LACTEO MANALAC 400G', '2.500,000', '25,000', '100,000', '7,46', '18.650,00']
+    ],
+    observacoes: [
+      'Confere a soma dos itens com o "Valor Liquído" do PDF e avisa se faltar item.',
+      'A caixa de cada item é Pedido Definido ÷ Quantidade Solic. EMB (ex.: 100 ÷ 5 = 20).',
+      'O "Código Forn" (linha de baixo do item) fica como referência do fornecedor.',
+      'Como o PDF não traz o CNPJ do fornecedor, não há o aviso de fornecedor diferente da conexão: confira o banco escolhido.'
+    ],
+    adicionadoEm: 'dezembro de 2026'
   }
 ]
 

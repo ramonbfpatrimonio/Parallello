@@ -1,9 +1,11 @@
-// Extrai as células de texto do PDF com pdfjs e entrega ao leitor Bluesoft.
+// Extrai as células de texto do PDF com pdfjs e entrega ao leitor do modelo reconhecido.
 import { basename } from 'path'
 import { readFile } from 'fs/promises'
 import type { ResultadoPdf } from '@shared/tipos'
 import { lerPedidosBluesoft, type PaginaPdf } from '@shared/pdf/bluesoft'
 import { ehPedido210, lerPedidos210 } from '@shared/pdf/pedido210'
+import { ehPedidoCiss, lerPedidosCiss } from '@shared/pdf/ciss'
+import { ehPedidoCissVitoria, lerPedidosCissVitoria } from '@shared/pdf/cissVitoria'
 
 type PdfJs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 let pdfjsCache: PdfJs | null = null
@@ -48,6 +50,8 @@ export async function lerPdf(caminho: string): Promise<ResultadoPdf> {
 export function lerPaginas(paginas: PaginaPdf[], arquivo: string): ResultadoPdf {
   // Cada modelo de pedido (aba "Modelos de Pedido") tem o seu leitor.
   if (ehPedido210(paginas)) return { ...lerPedidos210(paginas, arquivo), modelo: 'pedido210' }
+  if (ehPedidoCiss(paginas)) return { ...lerPedidosCiss(paginas, arquivo), modelo: 'ciss' }
+  if (ehPedidoCissVitoria(paginas)) return { ...lerPedidosCissVitoria(paginas, arquivo), modelo: 'cissVitoria' }
   const r: ResultadoPdf = { ...lerPedidosBluesoft(paginas, arquivo), modelo: 'bluesoft' }
   if (r.pedidos.length === 0) {
     r.modelo = undefined
