@@ -51,6 +51,16 @@
   @keyframes gira { to { transform: rotate(360deg); } }
   @keyframes aparece { from { transform: scale(.6); } to { transform: scale(1); } }
 
+  .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grade .largo { grid-column: 1 / -1; }
+  .grade .campo + .campo { margin-top: 0; }
+  .marcar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tinta); margin: 0; }
+  .marcar input { width: auto; }
+  h2 { margin: 0 0 4px; font-size: 15px; }
+  li.alerta .marca { background: var(--ambar); border-color: var(--ambar); }
+  li.alerta .marca .ok { display: block; }
+  li.alerta .detalhe { color: #8a5a00; }
+
   .pronto { display: none; align-items: center; gap: 10px; color: var(--verde); font-weight: 600; }
   .pronto.ativo { display: flex; }
   footer { padding: 0 28px 18px; display: flex; justify-content: flex-end; align-items: center; font-size: 12.5px; color: var(--tinta-2); }
@@ -80,6 +90,25 @@
       <div class="acoes">
         <button type="button" id="cancelar">Cancelar</button>
         <button class="primario" id="entrar">Instalar</button>
+      </div>
+    </form>
+
+    <form class="cartao" id="form-banco" autocomplete="off" hidden>
+      <h2>Banco de dados do cliente</h2>
+      <p class="dica" style="margin:0 0 14px">A mesma conexão que o Parallello usa (Configuração &gt; Conexão com o banco). O instalador cria aqui as tabelas que não vêm com o ERP; se já existirem, só confere.</p>
+      <div class="grade">
+        <div class="campo"><label for="b-servidor">Servidor</label><input id="b-servidor" placeholder="ex.: SERVIDOR ou 192.168.0.10" spellcheck="false" /></div>
+        <div class="campo"><label for="b-instancia">Instância (opcional)</label><input id="b-instancia" placeholder="ex.: SQLEXPRESS" spellcheck="false" /></div>
+        <div class="campo"><label for="b-porta">Porta (opcional)</label><input id="b-porta" inputmode="numeric" placeholder="1433" /></div>
+        <div class="campo"><label for="b-banco">Banco de dados</label><input id="b-banco" placeholder="ex.: HAGE" spellcheck="false" /></div>
+        <div class="campo"><label for="b-usuario">Usuário do SQL Server</label><input id="b-usuario" placeholder="ex.: sa" spellcheck="false" /></div>
+        <div class="campo"><label for="b-senha">Senha</label><input id="b-senha" type="password" /></div>
+        <label class="marcar largo"><input type="checkbox" id="b-cripto" /> Criptografar a conexão</label>
+      </div>
+      <p class="erro" id="erro-banco" hidden></p>
+      <div class="acoes">
+        <button type="button" id="pular-banco" title="Para quando o banco deste cliente já foi preparado em outro computador">Pular</button>
+        <button class="primario" id="criar-banco">Conectar e preparar</button>
       </div>
     </form>
 
@@ -117,6 +146,7 @@
     { id: 'conferir', titulo: 'Conferir o arquivo baixado' },
     { id: 'fechar', titulo: 'Fechar o Parallello, se estiver aberto' },
     { id: 'instalar', titulo: 'Instalar' },
+    { id: 'banco', titulo: 'Preparar o banco do cliente (tabela RupturasReferencias)' },
   ]
   $('etapas').innerHTML = ETAPAS.map((e) =>
     `<li id="e-${e.id}" class="pendente"><span class="marca">${ICONES}</span><div><div class="titulo">${e.titulo}</div><div class="detalhe"></div><div class="barra"><i></i></div></div></li>`
@@ -182,11 +212,52 @@
         return
       }
     }
+    pedirBanco()
+  }
+
+  function concluir() {
+    $('form-banco').hidden = true
     $('pronto-texto').textContent = `Parallello ${versao} instalado. O atalho está na área de trabalho.`
     $('pronto').classList.add('ativo')
     $('abrir').hidden = false
     $('fechar').hidden = false
     $('abrir').focus()
+  }
+
+  // ---- banco do cliente: depois de instalar, pede a conexão e cria/confere as tabelas
+  function pedirBanco() {
+    marcar('banco', 'andamento', 'Informe a conexão com o banco do cliente')
+    $('form-banco').hidden = false
+    $('b-servidor').focus()
+  }
+  const valor = (id) => $(id).value.trim()
+  $('form-banco').addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    $('erro-banco').hidden = true
+    $('criar-banco').disabled = $('pular-banco').disabled = true
+    marcar('banco', 'andamento', 'Conectando…')
+    try {
+      const r = await api.banco({
+        servidor: valor('b-servidor'), instancia: valor('b-instancia'), porta: valor('b-porta'), banco: valor('b-banco'),
+        usuario: valor('b-usuario'), senha: $('b-senha').value, criptografar: $('b-cripto').checked,
+      })
+      const partes = r.tabelas.map((t) =>
+        t.situacao === 'criada' ? `${t.nome} criada` : t.situacao === 'conferida' ? `${t.nome} já existia (conferida)` : `${t.nome} já existia, mas ${t.avisos.join(' e ')} — confira com o suporte`
+      )
+      const diferente = r.tabelas.some((t) => t.situacao === 'diferente')
+      marcar('banco', diferente ? 'alerta' : 'feito', `Banco ${r.banco}: ${partes.join('; ')}`)
+      concluir()
+    } catch (e) {
+      marcar('banco', 'erro', e.message)
+      $('erro-banco').textContent = e.message
+      $('erro-banco').hidden = false
+    } finally {
+      $('criar-banco').disabled = $('pular-banco').disabled = false
+    }
+  })
+  $('pular-banco').onclick = () => {
+    marcar('banco', 'pulado', 'Pulado (prepare o banco depois pelo Pré-Venda de Ruptura > Configuração)')
+    concluir()
   }
 
   $('form-senha').addEventListener('submit', async (ev) => {

@@ -6,7 +6,9 @@ import { execFile, spawn } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import sql from 'mssql'
 import { ehSenhaMaster, ehUsuarioMaster } from '../src/compartilhado/master.js'
+import { prepararBanco } from './banco.js'
 
 const REPO = 'ramonbfpatrimonio/Parallello'
 // PARALLELLO_INSTALADOR_API: só para testes (servidor falso no lugar do GitHub)
@@ -21,7 +23,7 @@ let arquivo = null
 function criarJanela() {
   janela = new BrowserWindow({
     width: 560,
-    height: 640,
+    height: 720,
     resizable: false,
     maximizable: false,
     title: 'Instalador do Parallello',
@@ -206,6 +208,50 @@ ipcMain.handle('abrir', async () => {
   spawn(exe, [], { detached: true, stdio: 'ignore' }).unref()
   setTimeout(() => app.quit(), 800)
   return true
+})
+
+// ------------------------------------------------------------------ banco do cliente (depois de instalar)
+// Pede a conexão no mesmo formato do Parallello e cria as tabelas que não são do ERP (RupturasReferencias).
+function configSql(c) {
+  const servidor = String(c?.servidor || '').trim()
+  const banco = String(c?.banco || '').trim()
+  const usuario = String(c?.usuario || '').trim()
+  if (!servidor) throw new Error('Informe o servidor.')
+  if (!banco) throw new Error('Informe o banco de dados do cliente.')
+  if (!usuario) throw new Error('Informe o usuário do SQL Server.')
+  const instancia = String(c.instancia || '').trim()
+  const porta = Number(c.porta) || null
+  return {
+    server: servidor,
+    database: banco,
+    user: usuario,
+    password: String(c.senha || ''),
+    connectionTimeout: 15000,
+    requestTimeout: 60000,
+    options: { encrypt: !!c.criptografar, trustServerCertificate: true, enableArithAbort: true, ...(instancia && !porta ? { instanceName: instancia } : {}) },
+    ...(porta ? { port: porta } : {}),
+  }
+}
+function erroSql(e, c) {
+  const msg = e?.originalError?.message || e?.message || String(e)
+  const codigo = e?.code || e?.originalError?.code
+  if (codigo === 'ELOGIN') return new Error(`Usuário ou senha do SQL Server recusados (${msg}).`)
+  if (codigo === 'ESOCKET' || codigo === 'ETIMEOUT' || codigo === 'EINSTLOOKUP')
+    return new Error(`Não conectou em ${c?.servidor}${c?.instancia ? '\\' + c.instancia : ''}. Confira o servidor, a instância/porta e se o SQL Server aceita conexões pela rede. (${msg})`)
+  return new Error(msg)
+}
+ipcMain.handle('banco', async (_e, c) => {
+  exigir()
+  const cfg = configSql(c)
+  let pool = null
+  try {
+    pool = await new sql.ConnectionPool(cfg).connect()
+    return await prepararBanco((texto) => pool.request().batch(texto).then((r) => r.recordset || []))
+  } catch (e) {
+    throw erroSql(e, c)
+  } finally {
+    await pool?.close().catch(() => {})
+  }
 })
 
 ipcMain.handle('sair', () => app.quit())

@@ -61,19 +61,19 @@ export const CATALOGO = [
     pagina: 'modulos/analise-credito/renderer/index.html',
   },
   {
-    id: 'cobranca',
-    nome: 'Cobrança',
-    descricao: 'Títulos em aberto, juros, contatos por operador, e-mail, WhatsApp, PIX e protesto.',
-    cor: '#d6336c',
-    fundo: '#f7f3f5',
-    pagina: 'modulos/cobranca/renderer/index.html',
-  },
-  {
     id: 'custo-producao',
     nome: 'Custo Produto/Produção',
     descricao: 'Custo das ordens de produção a partir dos insumos, com custo por kg e histórico.',
     cor: '#d99a1e',
     fundo: '#f3f5f4',
     pagina: 'modulos/custo-producao/renderer/index.html',
+  },
+  {
+    id: 'baixa-contas-receber',
+    nome: 'Baixar Contas a Receber por Tipo de Documento',
+    descricao: 'Baixa no ERP os títulos em aberto por empresa, tipo de documento e vencimento, com multa, juros e retenções.',
+    cor: '#059669',
+    fundo: '#f1f4f9',
+    pagina: 'modulos/baixa-contas-receber/renderer/index.html',
   },
 ];

@@ -30,6 +30,8 @@ export function criarPonteDemo() {
     fechar: async (id) => mudar({ abas: estado.abas.filter((x) => x !== id), atual: estado.atual === id ? null : estado.atual }),
     cobrir: async () => undefined,
     abrirPastaDados: async () => '',
+    novaJanela: async () => true,
+    atividade: async () => {},
     atualizarSessao: async () => estado.sessao,
     escolherEmpresa: async () => estado.sessao,
     config: {
@@ -44,6 +46,8 @@ export function criarPonteDemo() {
       cobrancaConfig: async () => ({ dias_aviso: 5, dias_tolerancia: 3, contato: '' }),
       cobrancaEmpresas: async () => [{ id: 'e1', nome: 'Hage', licenca_valor: 450, licenca_ciclo_meses: 1, licenca_vencimento: '2026-11-05', licenca_obs: '', ultimo_pagamento: '2026-10-05' }],
       eventos: async () => [],
+      geral: async () => ({ inatividadeMin: 30 }),
+      salvarGeral: async (d) => ({ inatividadeMin: Number(d.inatividadeMin) }),
       conexoes: async () => ({ empresa: { id: 'e1', nome: 'Hage' }, nuvem: false, perfis: [], locais: [], nativo: false })
     },
     atualizacao: {
@@ -64,6 +68,7 @@ export function criarPonteDemo() {
       return () => ouvintes.delete(fn)
     },
     aoPedirMaster: ouvir(),
-    aoAviso: ouvir()
+    aoAviso: ouvir(),
+    aoInatividade: ouvir()
   }
 }

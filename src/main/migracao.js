@@ -118,6 +118,15 @@ const REGRAS = {
       }
     },
   },
+  'baixa-contas-receber': {
+    // só o histórico das baixas; conexões e empresas passam a ser as do Parallello e "Baixado por" o usuário do Parallello
+    origens: (ad) => [path.join(ad, 'Baixa Contas a Receber'), path.join(ad, 'baixa-contas-receber')],
+    temDados: (o) => fs.existsSync(path.join(o, 'baixas.log')),
+    copiar: (o, d) => {
+      fs.mkdirSync(d, { recursive: true });
+      fs.copyFileSync(path.join(o, 'baixas.log'), path.join(d, 'baixas.log'));
+    },
+  },
   'pesquisa-relatorios': {
     origens: (ad) => [path.join(ad, 'PesquisaRelatorios')],
     temDados: (o) => fs.existsSync(path.join(o, 'dados')),

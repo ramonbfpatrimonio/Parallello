@@ -562,22 +562,5 @@ ipcMain.handle('manual:salvar', trata(async () => {
   return filePath;
 }));
 
-// ---------- Parallello: card "Situação de cobrança" na ficha (dados do módulo Cobrança) ----------
-// Só para quem pode abrir a Cobrança; lê os títulos do ERP pela conexão em uso aqui e os registros da nuvem.
-const cobErp = require('../../cobranca/main/erp');
-const { criarNuvemSupabase: nuvemCobranca } = require('../../cobranca/main/nuvem');
-const cobrancaLiberada = () => !!(ctx.podeAbrir?.('cobranca') && ctx.usuario()?.empresa?.id);
-ipcMain.handle('cobranca:disponivel', trata(() => cobrancaLiberada()));
-ipcMain.handle('cobranca:nuvem', trata(async (metodo, ...args) => {
-  if (!cobrancaLiberada()) throw new Error('Módulo Cobrança não liberado.');
-  if (!['carregarConfig', 'registrosDoCliente', 'eventosDoCliente'].includes(metodo)) throw new Error('Operação não permitida.');
-  if (!(await ctx.nuvem.token())) throw new Error('Sem conexão com a nuvem do Parallello.');
-  return nuvemCobranca(ctx.nuvem.cliente(), ctx.usuario().empresa.id)[metodo](...args);
-}));
-ipcMain.handle('cobranca:carteira', trata(async (codigo) => {
-  if (!cobrancaLiberada()) throw new Error('Módulo Cobrança não liberado.');
-  return cobErp.carteira(await cobErp.obterPool(await conexaoAtiva()), codigo);
-}));
-
-return { encerrar: async () => { await db.fechar?.(); await cobErp.fecharTudo(); } };
+return { encerrar: () => db.fechar?.() };
 };

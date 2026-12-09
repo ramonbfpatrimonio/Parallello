@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('parallello', {
   cobrir: (sim) => chamar('cobrir', sim),
   definirTema: (tema) => chamar('tema', tema),
   abrirPastaDados: () => chamar('abrirPastaDados'),
+  /** outra janela do Parallello (com as próprias abas, no mesmo login) */
+  novaJanela: () => chamar('novaJanela'),
+  /** a pessoa mexeu na tela (avisa o contador de tela sem uso) */
+  atividade: () => chamar('atividade'),
   entrar: (usuario, senha) => chamar('entrar', usuario, senha),
   sair: () => chamar('sair'),
   atualizarSessao: () => chamar('atualizarSessao'),
@@ -42,6 +46,8 @@ contextBridge.exposeInMainWorld('parallello', {
     registrarPagamento: (d) => chamar('config:cobranca:pagar', d),
     estornarPagamento: (id) => chamar('config:cobranca:estornar', id),
     eventos: (filtro) => chamar('config:eventos', filtro),
+    geral: () => chamar('config:geral'),
+    salvarGeral: (d) => chamar('config:geral:salvar', d),
     conexoes: () => chamar('config:conexoes'),
     salvarConexao: (perfil, senha) => chamar('config:conexoes:salvar', perfil, senha),
     salvarSenhaConexao: (id, senha) => chamar('config:conexoes:senha', id, senha),
@@ -57,4 +63,6 @@ contextBridge.exposeInMainWorld('parallello', {
   aoMudar: ouvir('estado'),
   aoPedirMaster: ouvir('pedirMaster'),
   aoAviso: ouvir('aviso'),
+  /** { encerraEm, minutos } perto de encerrar a sessão por tela sem uso; null quando voltou a usar */
+  aoInatividade: ouvir('inatividade'),
 });

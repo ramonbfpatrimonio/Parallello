@@ -871,3 +871,40 @@ input[type=checkbox]:disabled { cursor: not-allowed; opacity: 0.35; }
 }
 @keyframes preloader-modulo-entra { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .preloader-modulo-marca { animation-duration: 1ms; } }
+
+/* Outra janela do Parallello (cada uma com as próprias abas) */
+.barra-janela {
+  position: relative;
+  align-self: center;
+  width: 36px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #b9c4cd;
+  cursor: pointer;
+}
+.barra-janela:hover { background: #2a3643; color: #fff; }
+.barra-janela svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.barra-janela-qtd {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f0b43c;
+  color: #1b232b;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+/* Configuração geral */
+.config-geral { display: grid; gap: 18px; max-width: 560px; }
+.config-geral .linha-tempo { display: flex; align-items: flex-end; gap: 10px; }
+.config-geral .linha-tempo input { width: 110px; }

@@ -7,7 +7,7 @@ import indicadorLogistico from '../../modulos/indicador-logistico/icone.png'
 import comissao from '../../modulos/comissao-contas-recebidas/icone.png'
 import analiseCredito from '../../modulos/analise-credito/icone.png'
 import custoProducao from '../../modulos/custo-producao/icone.png'
-import cobranca from '../../modulos/cobranca/icone.png'
+import baixaContasReceber from '../../modulos/baixa-contas-receber/icone.png'
 
 export const ICONES = {
   'gerar-pre-venda': gerarPreVenda,
@@ -18,5 +18,5 @@ export const ICONES = {
   'comissao-contas-recebidas': comissao,
   'analise-credito': analiseCredito,
   'custo-producao': custoProducao,
-  cobranca
+  'baixa-contas-receber': baixaContasReceber
 }

@@ -5,17 +5,6 @@ import { api, fmtMoeda, fmtNum, fmtData, fmtDataHora, classePerfil, isoParaBr, u
 import { Th, CabecalhoPagina, BotoesExportar } from '../componentes.jsx';
 import VendasMes from './VendasMes.jsx';
 import CardSerasa from './CardSerasa.jsx';
-// Parallello: card do módulo Cobrança (aparece só para quem tem a Cobrança liberada)
-import CardSituacaoCobranca from '../../../../cobranca/renderer/src/CardSituacaoCobranca.jsx';
-
-const COBRANCA = {
-  nuvem: {
-    carregarConfig: () => api.cobrancaNuvem('carregarConfig'),
-    registrosDoCliente: (codigo) => api.cobrancaNuvem('registrosDoCliente', codigo),
-    eventosDoCliente: (codigo) => api.cobrancaNuvem('eventosDoCliente', codigo),
-  },
-  erp: { carteiraCliente: (codigo) => api.cobrancaCarteira(codigo) },
-};
 
 const SITUACOES = ['Aprovado', 'Aprovado parcial', 'Negado', 'Em análise'];
 const BASE_LIMITE = { score: 'pelo score', periodo: 'pelo período', manual: 'manual' };
@@ -44,8 +33,6 @@ export default function Ficha({ cliente: c, filtros, empresa, conexaoId, pontuac
   const [vendasLinhas, setVendasLinhas] = useState(null);
   const [serasaUltima, setSerasaUltima] = useState(null);
   const [config, setConfig] = useState(null);
-  const [cobranca, setCobranca] = useState(null);
-  useEffect(() => { api.cobrancaDisponivel?.().then((ok) => setCobranca(ok ? COBRANCA : null)).catch(() => setCobranca(null)); }, []);
   const [limiteERP, setLimiteERP] = useState(null);       // limite atualizado depois de aplicar
   const [aplicando, setAplicando] = useState(null);       // decisão em validação/aplicação
   const [destaque, setDestaque] = useState(null);         // decisão recém-registrada
@@ -335,8 +322,6 @@ export default function Ficha({ cliente: c, filtros, empresa, conexaoId, pontuac
       </div>
 
       <CardSerasa cliente={c} conexaoId={conexaoId} onUltima={setSerasaUltima} />
-
-      {cobranca && <CardSituacaoCobranca codigoCliente={c.ClienteID} nuvem={cobranca.nuvem} erp={cobranca.erp} />}
 
       <VendasMes codigoFixo={c.ClienteID} empresa={empresa} onDados={setVendasLinhas} />
 

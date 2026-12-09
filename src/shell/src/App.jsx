@@ -33,6 +33,7 @@ export function App() {
   const [semAcesso, setSemAcesso] = useState(null)
   const [pedirMaster, setPedirMaster] = useState(false)
   const [avisos, setAvisos] = useState([])
+  const [inatividade, setInatividade] = useState(null) // { encerraEm, minutos }: perto de encerrar por tela sem uso
   const seq = useRef(0)
 
   const avisar = useCallback((texto, tipo = 'ok') => {
@@ -47,6 +48,7 @@ export function App() {
       api().aoMudar(setEstado),
       api().aoPedirMaster(() => setPedirMaster(true)),
       api().aoAviso((t) => avisar(t, 'erro')),
+      api().aoInatividade?.(setInatividade) ?? (() => {}),
     ]
     return () => tirar.forEach((f) => f())
   }, [avisar])
@@ -130,6 +132,7 @@ export function App() {
         </Modal>
       )}
       {pedirMaster && <SenhaMaster aoFechar={() => setPedirMaster(false)} />}
+      {inatividade && logado && <AvisoInatividade info={inatividade} />}
       <AvisoAtualizacao a={estado.atualizacao} atual={estado.versao} />
 
       <div className="avisos" role="status" aria-live="polite">
@@ -215,6 +218,13 @@ function Barra({ estado, pagina, irPara }) {
 
       <Situacao sessao={sessao} />
       <Atualizacao a={estado.atualizacao} />
+      <button className="barra-janela" onClick={() => api().novaJanela()} title="Abrir outra janela do Parallello, com as próprias abas (Ctrl+N)" aria-label="Abrir outra janela do Parallello">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="2.5" y="5.5" width="11" height="11" rx="2" />
+          <path d="M6.5 5.5V4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-2" />
+        </svg>
+        {estado.janelas > 1 && <span className="barra-janela-qtd">{estado.janelas}</span>}
+      </button>
       <Usuario sessao={sessao} />
     </header>
   )
@@ -292,6 +302,27 @@ function Usuario({ sessao }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Aviso de tela sem uso: a sessão vai ser encerrada (o tempo é da Configuração geral). */
+function AvisoInatividade({ info }) {
+  const [agora, setAgora] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [])
+  const seg = Math.max(0, Math.ceil((info.encerraEm - agora) / 1000))
+  return (
+    <Modal
+      titulo="Tela sem uso"
+      rodape={<button className="botao primario" onClick={() => api().atividade()} autoFocus>Continuar usando</button>}
+    >
+      <p>
+        O Parallello está sem uso há quase {info.minutos} minuto{info.minutos === 1 ? '' : 's'}. A sessão será encerrada em <b>{seg} s</b> e os
+        sistemas abertos serão fechados (o que não foi salvo neles se perde).
+      </p>
+    </Modal>
   )
 }
 

@@ -59,10 +59,5 @@ contextBridge.exposeInMainWorld('api', {
   backupExportar: () => chamar('backup:exportar'),
   backupImportar: () => chamar('backup:importar'),
   pastaDados: () => chamar('dados:pasta'),
-  abrirPastaDados: () => chamar('dados:abrirPasta'),
-
-  // Parallello: card "Situação de cobrança" (módulo Cobrança)
-  cobrancaDisponivel: () => chamar('cobranca:disponivel'),
-  cobrancaNuvem: (metodo, ...args) => chamar('cobranca:nuvem', metodo, ...args),
-  cobrancaCarteira: (codigo) => chamar('cobranca:carteira', codigo)
+  abrirPastaDados: () => chamar('dados:abrirPasta')
 });

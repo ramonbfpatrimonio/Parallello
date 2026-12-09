@@ -1,7 +1,8 @@
 // Parallello — processo principal.
 //
-// Uma janela com a barra do Parallello (login, tela inicial e abas) e, abaixo dela, a tela de cada
-// sistema aberto, cada uma num WebContentsView próprio (isolada, com o seu preload).
+// Uma ou mais janelas, cada uma com a barra do Parallello (login, tela inicial e abas) e, abaixo dela,
+// a tela de cada sistema aberto nela, num WebContentsView próprio (isolada, com o seu preload).
+// As janelas são independentes (cada uma com as suas abas) e dividem o mesmo login.
 // O processo principal de cada sistema roda aqui dentro, com IPC só dele (ver roteador.js).
 //
 // Login único: quem entra no Parallello é o mesmo usuário em todos os sistemas (sessao.js).
@@ -33,36 +34,69 @@ app.commandLine.appendSwitch('lang', 'pt-BR');
 app.setPath('userData', process.env.PARALLELLO_USERDATA || path.join(app.getPath('appData'), 'Parallello'));
 const pastaModulos = () => path.join(app.getPath('userData'), 'modulos');
 
-let janela = null;
-const ativos = new Map(); // id -> { instancia, erro } (processo principal do módulo, criado uma vez)
-const abas = new Map(); // id -> WebContentsView (tela aberta)
-let ordemAbas = []; // ids na ordem em que foram abertos
-let atual = null; // id do sistema em primeiro plano; null = tela inicial
-let cobrindo = false; // a tela do Parallello mostra uma janela por cima (login, aviso, senha master)
-const carregando = new Set(); // sistemas abrindo: a tela do Parallello mostra o preloader até terminar
+const janelas = new Map(); // id da barra (webContents) -> janela do Parallello (ver novaJanelaEstado)
+const ativos = new Map(); // id -> { instancia, erro } (processo principal do módulo, criado uma vez para todas as janelas)
 let tema = 'claro'; // tema do Parallello, aplicado também nas telas dos sistemas
 let atualizacao = null;
 let sessao = null;
+let ultimaAtividade = Date.now(); // tela sem uso: encerra a sessão depois do tempo da Configuração geral
+let avisouInatividade = false;
+
+/** Estado de uma janela: as abas dela, a que está na frente e o que está abrindo. */
+function novaJanelaEstado(win) {
+  return {
+    win,
+    abas: new Map(), // id -> WebContentsView
+    ordem: [], // ids na ordem em que foram abertos
+    atual: null, // id do sistema em primeiro plano; null = tela inicial
+    cobrindo: false, // a barra mostra uma janela por cima (login, aviso, senha master)
+    carregando: new Set(), // sistemas abrindo: a barra mostra o preloader até terminar
+  };
+}
+const todas = () => [...janelas.values()].filter((J) => !J.win.isDestroyed());
+const daBarra = (wc) => janelas.get(wc.id) ?? null;
+/** Janela onde está a tela (WebContentsView) de um sistema. */
+function janelaDaTela(wcId) {
+  for (const J of todas()) for (const view of J.abas.values()) if (view.webContents.id === wcId) return J;
+  return null;
+}
+/** Janela em uso: a que tem o foco; senão a última criada. */
+function janelaEmUso() {
+  const foco = BrowserWindow.getFocusedWindow();
+  return todas().find((J) => J.win === foco) ?? todas().at(-1) ?? null;
+}
+/** Janela "do sistema": a que tem o foco e o sistema aberto; senão qualquer uma que tenha. */
+function janelaDoModulo(id) {
+  const J = janelaEmUso();
+  if (J?.abas.has(id)) return J;
+  return todas().find((x) => x.abas.has(id)) ?? J;
+}
+const moduloAbertoEmOutra = (id, exceto) => todas().some((J) => J !== exceto && J.abas.has(id));
 
 const infoAba = (id) => CATALOGO.find((x) => x.id === id);
 
 // ---------------- estado para a tela do Parallello ----------------
-function estado() {
+function estado(J) {
   return {
     versao: app.getVersion(),
-    atual,
-    abas: ordemAbas.slice(),
-    carregando: [...carregando],
+    atual: J.atual,
+    abas: J.ordem.slice(),
+    carregando: [...J.carregando],
+    janelas: todas().length,
     erros: Object.fromEntries([...ativos].filter(([, a]) => a.erro).map(([id, a]) => [id, a.erro])),
     atualizacao: atualizacao ? atualizacao.estado() : { tipo: 'parado' },
     sessao: sessao ? sessao.publico() : { logado: false },
   };
 }
-function avisarMudanca() {
-  if (janela && !janela.isDestroyed()) janela.webContents.send('parallello:estado', estado());
+/** Avisa a barra de uma janela (ou de todas) que algo mudou. */
+function avisarMudanca(J) {
+  for (const x of J ? [J] : todas()) if (!x.win.isDestroyed()) x.win.webContents.send('parallello:estado', estado(x));
+}
+function avisarBarras(canal, dados) {
+  for (const J of todas()) J.win.webContents.send(canal, dados);
 }
 function avisarTelas(canal, dados) {
-  for (const view of abas.values()) if (!view.webContents.isDestroyed()) view.webContents.send(canal, dados);
+  for (const J of todas()) for (const view of J.abas.values()) if (!view.webContents.isDestroyed()) view.webContents.send(canal, dados);
 }
 
 // ---------------- conexão única ----------------
@@ -111,11 +145,14 @@ function iniciarModulo(id) {
       pastaDados,
       pastaRecursos: path.join(PASTA_RENDERER, 'modulos', id),
       versao: app.getVersion(),
-      janela: () => janela,
-      webContents: () => abas.get(id)?.webContents ?? null,
+      // com várias janelas: a que está em uso (diálogos) e a tela do sistema nela (PDF, impressão)
+      janela: () => janelaDoModulo(id)?.win ?? null,
+      webContents: () => janelaDoModulo(id)?.abas.get(id)?.webContents ?? null,
       enviar: (canal, ...args) => {
-        const wc = abas.get(id)?.webContents;
-        if (wc && !wc.isDestroyed()) wc.send(canal, ...args);
+        for (const J of todas()) {
+          const wc = J.abas.get(id)?.webContents;
+          if (wc && !wc.isDestroyed()) wc.send(canal, ...args);
+        }
       },
       atualizacao,
       usuario: () => sessao.usuarioParaModulo(),
@@ -250,15 +287,17 @@ async function aplicarTemaNaTela(id, view) {
 }
 function definirTema(novo) {
   tema = novo === 'escuro' ? 'escuro' : 'claro';
-  if (janela && !janela.isDestroyed()) janela.setBackgroundColor(tema === 'escuro' ? '#0f161d' : '#e9edf0');
-  for (const [id, view] of abas) void aplicarTemaNaTela(id, view);
+  for (const J of todas()) {
+    J.win.setBackgroundColor(tema === 'escuro' ? '#0f161d' : '#e9edf0');
+    for (const [id, view] of J.abas) void aplicarTemaNaTela(id, view);
+  }
   return tema;
 }
 
 /** Mostra o preloader até a tela carregar (e a animação girar até o fim). */
 const TEMPO_MINIMO_PRELOADER = 1500;
-function acompanharCarga(id, view) {
-  carregando.add(id);
+function acompanharCarga(J, id, view) {
+  J.carregando.add(id);
   const wc = view.webContents;
   const carregou = new Promise((ok) => {
     wc.once('did-finish-load', ok);
@@ -267,15 +306,15 @@ function acompanharCarga(id, view) {
   });
   const minimo = new Promise((ok) => setTimeout(ok, TEMPO_MINIMO_PRELOADER));
   void Promise.all([carregou, minimo]).then(() => {
-    if (!carregando.delete(id)) return;
-    posicionar();
-    if (atual === id && !cobrindo && !wc.isDestroyed()) wc.focus();
-    avisarMudanca();
+    if (!J.carregando.delete(id)) return;
+    posicionar(J);
+    if (J.atual === id && !J.cobrindo && !wc.isDestroyed()) wc.focus();
+    avisarMudanca(J);
   });
 }
 
 // ---------------- telas (abas) ----------------
-function criarAba(info) {
+function criarAba(J, info) {
   const dono = info.modulo ?? info.id;
   const view = new WebContentsView({
     webPreferences: {
@@ -295,7 +334,7 @@ function criarAba(info) {
     if (CSS_FIXO[info.id]) void wc.insertCSS(CSS_FIXO[info.id]).catch(() => {});
     void aplicarTemaNaTela(info.id, view);
   });
-  acompanharCarga(info.id, view);
+  acompanharCarga(J, info.id, view);
   wc.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -313,45 +352,48 @@ function criarAba(info) {
     // Ctrl+Tab / Ctrl+Shift+Tab: passa para a próxima aba (a tela inicial entra no ciclo)
     if (input.key === 'Tab' && input.control) {
       e.preventDefault();
-      alternarAba(input.shift ? -1 : 1);
+      alternarAba(J, input.shift ? -1 : 1);
     }
+    atalhosDaJanela(e, input);
   });
+  wc.on('input-event', (_e, inp) => contarEntrada(wc.id, inp));
   const query = info.query ? '?' + new URLSearchParams(info.query) : '';
   if (DEV_URL && !info.estatico) void wc.loadURL(`${DEV_URL}/${info.pagina}${query}`);
   else void wc.loadFile(path.join(PASTA_RENDERER, info.pagina), info.query ? { query: info.query } : undefined);
-  janela.contentView.addChildView(view);
+  J.win.contentView.addChildView(view);
   return view;
 }
 
-function posicionar() {
-  if (!janela) return;
-  const [largura, altura] = janela.getContentSize();
-  for (const [id, view] of abas) {
+function posicionar(J) {
+  if (!J || J.win.isDestroyed()) return;
+  const [largura, altura] = J.win.getContentSize();
+  for (const [id, view] of J.abas) {
     view.setBounds({ x: 0, y: ALTURA_BARRA, width: largura, height: Math.max(0, altura - ALTURA_BARRA) });
-    view.setVisible(id === atual && !cobrindo && !carregando.has(id));
+    view.setVisible(id === J.atual && !J.cobrindo && !J.carregando.has(id));
   }
 }
 
-function mostrar(id) {
-  atual = id && abas.has(id) ? id : null;
-  posicionar();
-  if (atual && !cobrindo && !carregando.has(atual)) abas.get(atual)?.webContents.focus();
-  else janela.webContents.focus();
-  const m = infoAba(atual);
-  janela.setTitle(m ? `${m.nome} — Parallello` : 'Parallello');
-  avisarMudanca();
+function mostrar(J, id) {
+  if (!J || J.win.isDestroyed()) return;
+  J.atual = id && J.abas.has(id) ? id : null;
+  posicionar(J);
+  if (J.atual && !J.cobrindo && !J.carregando.has(J.atual)) J.abas.get(J.atual)?.webContents.focus();
+  else J.win.webContents.focus();
+  const m = infoAba(J.atual);
+  J.win.setTitle(m ? `${m.nome} — Parallello` : 'Parallello');
+  avisarMudanca(J);
 }
 
-function abrirAba(info) {
-  if (!abas.has(info.id)) {
-    abas.set(info.id, criarAba(info));
-    ordemAbas.push(info.id);
+function abrirAba(J, info) {
+  if (!J.abas.has(info.id)) {
+    J.abas.set(info.id, criarAba(J, info));
+    J.ordem.push(info.id);
   }
-  mostrar(info.id);
+  mostrar(J, info.id);
 }
 
 /** Abre um sistema. Sem login ou sem o módulo liberado, devolve o motivo (a tela mostra a mensagem). */
-function abrir(id) {
+function abrir(J, id) {
   const m = CATALOGO.find((x) => x.id === id);
   if (!m) throw new Error('Sistema desconhecido: ' + id);
   if (!sessao.logado()) return { ok: false, motivo: 'login' };
@@ -364,54 +406,129 @@ function abrir(id) {
   }
   const reg = iniciarModulo(id);
   if (reg.erro) {
-    avisarMudanca();
+    avisarMudanca(J);
     return { ok: false, motivo: 'erro', mensagem: reg.erro };
   }
-  abrirAba(m);
+  abrirAba(J, m);
   return { ok: true };
 }
 
-function fechar(id) {
-  const view = abas.get(id);
+function fechar(J, id, { janelaFechando = false } = {}) {
+  const view = J.abas.get(id);
   if (!view) return;
-  const i = ordemAbas.indexOf(id);
-  ordemAbas = ordemAbas.filter((x) => x !== id);
-  abas.delete(id);
-  carregando.delete(id);
+  const i = J.ordem.indexOf(id);
+  J.ordem = J.ordem.filter((x) => x !== id);
+  J.abas.delete(id);
+  J.carregando.delete(id);
   cssTema.delete(view.webContents.id);
   desvincularTela(view.webContents.id);
-  janela.contentView.removeChildView(view);
-  view.webContents.close();
-  try {
-    ativos.get(id)?.instancia?.aoFecharAba?.();
-  } catch (_) {
-    /* ignora */
+  ultimaPosicao.delete(view.webContents.id);
+  if (!J.win.isDestroyed()) J.win.contentView.removeChildView(view);
+  if (!view.webContents.isDestroyed()) view.webContents.close();
+  // o sistema só "fecha" (limpa o que guarda da tela) quando não está aberto em outra janela
+  if (!moduloAbertoEmOutra(id, J)) {
+    try {
+      ativos.get(id)?.instancia?.aoFecharAba?.();
+    } catch (_) {
+      /* ignora */
+    }
   }
-  if (atual === id) mostrar(ordemAbas[Math.min(i, ordemAbas.length - 1)] ?? null);
-  else avisarMudanca();
+  if (janelaFechando) return;
+  if (J.atual === id) mostrar(J, J.ordem[Math.min(i, J.ordem.length - 1)] ?? null);
+  else avisarMudanca(J);
 }
 
-function fecharTodas() {
-  for (const id of [...ordemAbas]) fechar(id);
-  mostrar(null);
+function fecharTodas(J) {
+  for (const x of J ? [J] : todas()) {
+    for (const id of [...x.ordem]) fechar(x, id);
+    mostrar(x, null);
+  }
 }
 
-function alternarAba(passo) {
-  const ciclo = [null, ...ordemAbas];
-  const i = ciclo.indexOf(atual);
-  mostrar(ciclo[(i + passo + ciclo.length) % ciclo.length]);
+function alternarAba(J, passo) {
+  const ciclo = [null, ...J.ordem];
+  const i = ciclo.indexOf(J.atual);
+  mostrar(J, ciclo[(i + passo + ciclo.length) % ciclo.length]);
 }
 
-// ---------------- janela ----------------
+/** Atalhos que valem em qualquer tela da janela: Ctrl+N abre outra janela do Parallello. */
+function atalhosDaJanela(e, input) {
+  if (input.control && !input.shift && !input.alt && String(input.key).toLowerCase() === 'n') {
+    e.preventDefault();
+    criarJanela();
+  }
+}
+
+// ---------------- tela sem uso (Configuração geral) ----------------
+// Configuração geral do Parallello neste computador (config-geral.json na pasta de dados).
+const CONFIG_GERAL_PADRAO = { inatividadeMin: 30 };
+const arqConfigGeral = () => path.join(app.getPath('userData'), 'config-geral.json');
+function lerConfigGeral() {
+  try {
+    return { ...CONFIG_GERAL_PADRAO, ...JSON.parse(fs.readFileSync(arqConfigGeral(), 'utf8')) };
+  } catch {
+    return { ...CONFIG_GERAL_PADRAO };
+  }
+}
+function salvarConfigGeral(d) {
+  const min = Math.round(Number(d?.inatividadeMin));
+  if (!Number.isFinite(min) || min < 0 || min > 720) throw new Error('Tempo sem uso: de 0 (não encerra) a 720 minutos.');
+  const cfg = { ...lerConfigGeral(), inatividadeMin: min };
+  fs.mkdirSync(path.dirname(arqConfigGeral()), { recursive: true });
+  fs.writeFileSync(arqConfigGeral(), JSON.stringify(cfg, null, 2));
+  marcarAtividade();
+  return cfg;
+}
+/** Só conta o que a pessoa fez: o Chromium manda movimentos de mouse "de mentira" quando a tela muda embaixo do cursor. */
+const ultimaPosicao = new Map(); // webContents -> "x,y"
+function contarEntrada(wcId, inp) {
+  if (inp.type === 'mouseEnter' || inp.type === 'mouseLeave') return;
+  if (inp.type === 'mouseMove') {
+    const pos = `${inp.globalX ?? inp.x},${inp.globalY ?? inp.y}`;
+    if (ultimaPosicao.get(wcId) === pos) return;
+    const primeira = !ultimaPosicao.has(wcId);
+    ultimaPosicao.set(wcId, pos);
+    if (primeira) return;
+  }
+  marcarAtividade();
+}
+function marcarAtividade() {
+  ultimaAtividade = Date.now();
+  if (avisouInatividade) {
+    avisouInatividade = false;
+    avisarBarras('parallello:inatividade', null);
+  }
+}
+const AVISO_ANTES_MS = 60 * 1000; // avisa 1 minuto antes de encerrar
+function verificarInatividade() {
+  if (!sessao?.logado()) return;
+  const minutos = lerConfigGeral().inatividadeMin;
+  if (!(minutos > 0)) return;
+  const parado = Date.now() - ultimaAtividade;
+  const limite = minutos * 60 * 1000;
+  if (parado >= limite) {
+    avisouInatividade = false;
+    avisarBarras('parallello:inatividade', null);
+    void sessao.sair().then(() => avisarBarras('parallello:aviso', `Sessão encerrada depois de ${minutos} minuto(s) sem uso. Entre de novo para continuar.`));
+  } else if (parado >= limite - AVISO_ANTES_MS && !avisouInatividade) {
+    avisouInatividade = true;
+    avisarBarras('parallello:inatividade', { encerraEm: Date.now() + (limite - parado), minutos });
+  }
+}
+
+
+
+// ---------------- janelas ----------------
 function criarJanela() {
-  janela = new BrowserWindow({
+  const anterior = janelaEmUso();
+  const win = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1100,
     minHeight: 680,
     show: false,
     title: 'Parallello',
-    backgroundColor: '#e9edf0',
+    backgroundColor: tema === 'escuro' ? '#0f161d' : '#e9edf0',
     icon: path.join(PASTA_OUT, 'icone.png'),
     autoHideMenuBar: true,
     webPreferences: {
@@ -421,62 +538,94 @@ function criarJanela() {
       sandbox: true,
     },
   });
-  janela.once('ready-to-show', () => {
-    janela.maximize();
-    janela.show();
+  const J = novaJanelaEstado(win);
+  const wcId = win.webContents.id;
+  janelas.set(wcId, J);
+  win.once('ready-to-show', () => {
+    // a primeira abre maximizada; as outras um pouco deslocadas da anterior, para dar para ver que abriu outra
+    if (!anterior) win.maximize();
+    else if (!anterior.win.isDestroyed()) {
+      const b = anterior.win.getNormalBounds();
+      win.setBounds({ x: b.x + 40, y: b.y + 40, width: b.width, height: b.height });
+    }
+    win.show();
   });
   for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) {
-    janela.on(ev, posicionar);
+    win.on(ev, () => posicionar(J));
   }
-  janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  janela.webContents.on('will-navigate', (e) => e.preventDefault());
-  janela.webContents.on('before-input-event', (e, input) => {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F12' && !app.isPackaged) janela.webContents.toggleDevTools();
+    if (input.key === 'F12' && !app.isPackaged) win.webContents.toggleDevTools();
     if (input.key === 'Tab' && input.control) {
       e.preventDefault();
-      alternarAba(input.shift ? -1 : 1);
+      alternarAba(J, input.shift ? -1 : 1);
     }
+    atalhosDaJanela(e, input);
   });
-  if (DEV_URL) void janela.loadURL(`${DEV_URL}/shell/index.html`);
-  else void janela.loadFile(path.join(PASTA_RENDERER, 'shell', 'index.html'));
-  janela.on('closed', () => {
-    janela = null;
+  win.webContents.on('input-event', (_e, inp) => contarEntrada(wcId, inp));
+  win.on('focus', () => {
+    marcarAtividade();
+    avisarMudanca(); // as outras janelas sabem quantas estão abertas
   });
+  if (DEV_URL) void win.loadURL(`${DEV_URL}/shell/index.html`);
+  else void win.loadFile(path.join(PASTA_RENDERER, 'shell', 'index.html'));
+  win.on('closed', () => {
+    for (const id of [...J.ordem]) fechar(J, id, { janelaFechando: true });
+    janelas.delete(wcId);
+    avisarMudanca();
+  });
+  return J;
 }
 
 // ---------------- canais da tela do Parallello ----------------
+/** Canal da barra do Parallello: recebe a janela de quem chamou. */
 function daJanela(fn) {
   return (evento, ...args) => {
-    if (!janela || evento.sender !== janela.webContents) throw new Error('Canal do Parallello.');
-    return fn(...args);
+    const J = daBarra(evento.sender);
+    if (!J) throw new Error('Canal do Parallello.');
+    return fn(J, ...args);
   };
 }
 /** Canal que as telas dos sistemas também podem usar (Gerar Pré-Venda e o painel de configuração). */
 function daTela(fn) {
   return (evento, ...args) => {
-    const ehJanela = janela && evento.sender === janela.webContents;
+    const J = daBarra(evento.sender) ?? janelaDaTela(evento.sender.id);
     const modulo = moduloDaTela(evento.sender.id);
-    if (!ehJanela && !modulo) throw new Error('Canal do Parallello.');
+    if (!J && !modulo) throw new Error('Canal do Parallello.');
     return fn(...args);
   };
 }
-const canal = (nome, fn) => ipcMain.handle('parallello:' + nome, daJanela(fn));
+/** Canal da barra que não depende de qual janela chamou. */
+const canal = (nome, fn) => ipcMain.handle('parallello:' + nome, daJanela((_J, ...args) => fn(...args)));
+const canalJanela = (nome, fn) => ipcMain.handle('parallello:' + nome, daJanela(fn));
 
-canal('estado', () => estado());
-canal('abrir', (id) => abrir(id));
-canal('mostrar', (id) => mostrar(id));
-canal('fechar', (id) => fechar(id));
-canal('cobrir', (sim) => {
-  cobrindo = !!sim;
-  posicionar();
-  if (!cobrindo && atual) abas.get(atual)?.webContents.focus();
+canalJanela('estado', (J) => estado(J));
+canalJanela('abrir', (J, id) => abrir(J, id));
+canalJanela('mostrar', (J, id) => mostrar(J, id));
+canalJanela('fechar', (J, id) => fechar(J, id));
+canalJanela('cobrir', (J, sim) => {
+  J.cobrindo = !!sim;
+  posicionar(J);
+  if (!J.cobrindo && J.atual) J.abas.get(J.atual)?.webContents.focus();
 });
+canal('novaJanela', () => {
+  criarJanela();
+  return true;
+});
+canal('atividade', () => marcarAtividade());
 canal('tema', (novo) => definirTema(novo));
 canal('atualizacao:verificar', () => atualizacao.verificar());
 canal('atualizacao:baixar', () => atualizacao.baixar());
 canal('atualizacao:instalar', () => atualizacao.instalar());
 canal('abrirPastaDados', () => shell.openPath(app.getPath('userData')));
+// Configuração geral (tempo de tela sem uso): qualquer um lê; só altera com a configuração liberada (senha master)
+canal('config:geral', () => lerConfigGeral());
+canal('config:geral:salvar', (d) => {
+  sessao.exigirConfig();
+  return salvarConfigGeral(d);
+});
 
 // login e usuários
 canal('entrar', (usuario, senha) => sessao.entrar(usuario, senha));
@@ -592,16 +741,13 @@ ipcMain.handle('parallello:sessao', daTela(() => ({ ...sessao.publico(), usuario
 ipcMain.handle('parallello:token', daTela(() => sessao.token()));
 ipcMain.handle('parallello:escolherEmpresa', daTela((id) => sessao.escolherEmpresa(id)));
 // Ctrl+Shift+B dentro de um sistema que não tem configuração própria (Gerar Pré-Venda): configuração do Parallello
-ipcMain.handle(
-  'parallello:pedirPainel',
-  daTela(() => {
-    if (janela && !janela.isDestroyed()) {
-      mostrar(null);
-      janela.webContents.send('parallello:pedirMaster');
-    }
-    return true;
-  })
-);
+ipcMain.handle('parallello:pedirPainel', (evento) => {
+  const J = daBarra(evento.sender) ?? janelaDaTela(evento.sender.id);
+  if (!J || J.win.isDestroyed()) throw new Error('Canal do Parallello.');
+  mostrar(J, null);
+  J.win.webContents.send('parallello:pedirMaster');
+  return true;
+});
 
 // ---------------- ciclo de vida ----------------
 let encerrando = false;
@@ -618,10 +764,9 @@ async function encerrarModulos() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // abrir o Parallello de novo (atalho, menu Iniciar) abre outra janela, sem mexer nas abas das que já estão abertas
   app.on('second-instance', () => {
-    if (!janela) return;
-    if (janela.isMinimized()) janela.restore();
-    janela.focus();
+    if (app.isReady()) criarJanela();
   });
 
   app.whenReady().then(() => {
@@ -642,9 +787,10 @@ if (!app.requestSingleInstanceLock()) {
     sessao.aoSincronizar((empresaId, lista) => conexoesCentrais.sincronizar(empresaId, lista));
     atualizacao = criarAtualizacao(() => avisarMudanca());
     criarJanela();
+    setInterval(verificarInatividade, 15 * 1000);
     // Releitura periódica: módulos liberados/bloqueios mudam na nuvem com o programa aberto
     setInterval(() => {
-      if (sessao.logado()) sessao.atualizar().catch((e) => janela?.webContents.send('parallello:aviso', e.message));
+      if (sessao.logado()) sessao.atualizar().catch((e) => avisarBarras('parallello:aviso', e.message));
     }, 5 * 60 * 1000);
   });
 

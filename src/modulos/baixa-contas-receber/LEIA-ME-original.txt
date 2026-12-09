@@ -1,0 +1,40 @@
+BAIXA CONTAS A RECEBER  (versão 1.0.0)
+======================================
+
+Programa separado do sistema de cobrança. Baixa no ERP os títulos em aberto do
+Contas a Receber, igual à tela "Baixar Contas a Pagar por Tipo de Documento" do ERP,
+com as mesmas regras da tela "Baixar contas a receber" da cobrança.
+A tela da cobrança continua lá; este programa não mexe nela.
+
+COMO ABRIR PARA TESTAR
+  Dois cliques em testar.bat. Na primeira vez ele baixa o Electron e o driver do
+  SQL Server (precisa de internet e do Node.js instalado).
+
+COMO GERAR O INSTALADOR
+  Dois cliques em gerar-instalador.bat. O .exe fica na pasta "instalador".
+
+COMO ATUALIZAR O PROGRAMA INSTALADO (sem gerar instalador)
+  Dois cliques em atualizar.bat. Ele monta a versao nova, fecha o programa, troca os arquivos
+  no programa instalado e abre de novo. O instalador so e preciso na primeira vez.
+
+PRIMEIRA VEZ (botão Configurações)
+  1. Conexão com o SQL Server: servidor, instância ou porta, usuário e senha -> Salvar conexão.
+  2. Empresas: "Incluir empresa", escolha o banco do ERP e dê o nome (ex.: INDUSTRIA, COMERCIO) -> Salvar empresas.
+  3. Quem baixa neste computador: o nome que vai para o "Baixado por" do ERP.
+  A configuração fica em %APPDATA%\Baixa Contas a Receber (a senha do SQL fica cifrada).
+
+COMO USA
+  Localizar: empresa, tipo de documento, cliente/documento e vencimento (de / até) -> Localizar.
+  Clique no título para passar para a grade de baixa ("Passar todos" passa todos).
+  Pagamento: data do recebimento, data da baixa (igual por padrão) e tipo de recebimento (da empresa, em ordem de código).
+  Multa e juros vêm calculados pelo ERP (Juros_Dia e ValorMulta do título) até a data do recebimento.
+  Na grade de baixa dá para mudar valor (diminuir = baixa parcial), desconto, multa e juros.
+  Redefinir baixas: desconto, multa, juros, nº do cheque e observação nos marcados (sem marcados, em todos).
+  Baixar: pede confirmação e grava tudo numa transação (se um título der erro, nada é gravado).
+
+O QUE GRAVA NO ERP (igual à cobrança)
+  - Lançamento no caixa/banco (Movimento), tipo D, na data da baixa, se o tipo de recebimento tiver conta.
+  - Baixa na tabela de Baixas (NroBaixa da sequência, TipoRec, DataPag, Valor, DataBaixa, NroLanc, RowId).
+  - Linha no Contas Recebidas (cópia do Contas a Receber + NroBaixa, Baixado por, DataPag, valores, tipo de recebimento).
+  - Integral: apaga do Contas a Receber. Parcial: diminui o ValPre para o saldo.
+  Histórico das baixas feitas neste computador: botão "Histórico de baixas" (arquivo baixas.log na pasta da configuração).

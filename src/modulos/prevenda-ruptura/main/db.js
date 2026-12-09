@@ -505,15 +505,15 @@ WHERE s.name = 'dbo' AND t.name IN (${todas.map((t) => `'${t}'`).join(',')})`);
 }
 
 const SCRIPT_TABELAS = {
+  // mesma estrutura do script oficial (o Instalador do Parallello cria igual): chave com o Produto
   RupturasReferencias: `CREATE TABLE dbo.RupturasReferencias (
-  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-  Ano VARCHAR(4) NOT NULL,
-  Numero VARCHAR(10) NOT NULL,
-  AnoRef VARCHAR(4) NOT NULL,
-  NumeroRef VARCHAR(10) NOT NULL,
-  Produto VARCHAR(20) NOT NULL
-);
-CREATE INDEX IX_RupturasReferencias_Ref ON dbo.RupturasReferencias (AnoRef, NumeroRef, Produto);`,
+  Ano char(4) NOT NULL,
+  Numero char(6) NOT NULL,
+  AnoRef char(4) NOT NULL,
+  NumeroRef char(6) NOT NULL,
+  Produto char(6) NOT NULL,
+  CONSTRAINT PK_RupturasReferencias PRIMARY KEY CLUSTERED (Ano ASC, Numero ASC, AnoRef ASC, NumeroRef ASC, Produto ASC)
+);`,
   EventosSistema: `CREATE TABLE dbo.EventosSistema (
   Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
   Data DATE NOT NULL,

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('instalador', {
   conferir: () => chamar('conferir'),
   fecharAberto: () => chamar('fechar-aberto'),
   instalar: () => chamar('instalar'),
+  /** conexão no formato do Parallello; cria/confere as tabelas que não são do ERP */
+  banco: (conexao) => chamar('banco', conexao),
   abrir: () => chamar('abrir'),
   sair: () => chamar('sair'),
   aoProgresso: (fn) => ipcRenderer.on('progresso', (_e, p) => fn(p)),

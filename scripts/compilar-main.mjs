@@ -46,7 +46,7 @@ export async function compilarMain({ dev = false } = {}) {
     'pesquisa-relatorios': src('modulos/pesquisa-relatorios/preload.js'),
     'indicador-logistico': src('modulos/indicador-logistico/main/preload.js'),
     'comissao-contas-recebidas': src('modulos/comissao-contas-recebidas/main/preload.js'),
-    cobranca: src('modulos/cobranca/main/preload.js'),
+    'baixa-contas-receber': src('modulos/baixa-contas-receber/main/preload.js'),
     'analise-credito': src('modulos/analise-credito/main/preload.cjs'),
     'custo-producao': src('modulos/custo-producao/main/preload.js')
   }

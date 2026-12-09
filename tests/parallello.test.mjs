@@ -165,6 +165,15 @@ test('Análise de Crédito e Custo Produto/Produção: copiam dados e histórico
   assert.equal(cfg.preferencias.casasCustoUnit, 3)
   assert.equal(cfg.conexoes, undefined, 'não leva conexões nem senhas antigas')
   assert.ok(fs.existsSync(path.join(novaCp, 'historico', 'indice.json')))
+
+  const bx = path.join(ad, 'Baixa Contas a Receber')
+  fs.mkdirSync(bx, { recursive: true })
+  fs.writeFileSync(path.join(bx, 'baixas.log'), '{"empresa":"INDUSTRIA"}\n')
+  fs.writeFileSync(path.join(bx, 'config.json'), JSON.stringify({ conexao: { senhaCifrada: 'enc:x' } }))
+  const novaBx = path.join(t, 'modulos', 'baixa-contas-receber')
+  assert.ok(migrarSePreciso('baixa-contas-receber', novaBx, ad))
+  assert.ok(fs.readFileSync(path.join(novaBx, 'baixas.log'), 'utf8').includes('INDUSTRIA'))
+  assert.ok(!fs.existsSync(path.join(novaBx, 'config.json')), 'não leva a conexão antiga')
 })
 
 test('sem programa antigo: abre vazio e marca como verificado', () => {

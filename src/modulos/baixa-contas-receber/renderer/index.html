@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Baixar Contas a Receber por Tipo de Documento</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><span class="logo">R$</span><div><b>Baixar Contas a Receber por Tipo de Documento</b><small id="versao"></small></div></div>
+  <div class="topo-dir">
+    <span class="quem">Baixando como <b id="usuario">-</b> <a href="#" id="trocarUsuario">trocar</a></span>
+    <button class="btn" id="btnAtualizar" title="Lê de novo do ERP os títulos, os tipos de documento, de recebimento e de retenção (F5)">⟳ Atualizar dados</button>
+    <button class="btn" id="btnHistorico">Histórico de baixas</button>
+    <button class="btn" id="btnConfig">Configurações</button>
+  </div>
+</header>
+
+<main>
+  <div class="linha-quadros">
+    <fieldset class="quadro" style="flex:2">
+      <legend>Localizar</legend>
+      <div class="campos">
+        <label>Empresa: <select id="empresa"></select></label>
+        <label>Tipo de documento: <select id="tipoDoc"><option value="">&lt;Todos&gt;</option></select></label>
+        <label>Cliente ou documento: <input id="busca" placeholder="nome, código ou nº do documento"></label>
+      </div>
+    </fieldset>
+    <fieldset class="quadro" style="flex:1">
+      <legend>Vencimento</legend>
+      <div class="campos">
+        <input type="date" id="venceDe"> <span>a</span> <input type="date" id="venceAte">
+        <button class="btn btn-primario" id="btnLocalizar">Localizar</button>
+      </div>
+    </fieldset>
+  </div>
+
+  <fieldset class="quadro">
+    <legend>Contas a Receber localizadas <span class="dica">clique no título para passar para baixa</span></legend>
+    <div class="grade" id="gradeLocalizados"></div>
+    <div class="rodape-grade">
+      <div><button class="btn" id="btnPassarTodos">Passar todos ▼</button></div>
+      <div class="totais"><label>Valor total: <output id="totLocalizados">0,00</output></label><label>Documentos localizados: <output id="qtdLocalizados" class="qtd">0</output></label></div>
+    </div>
+  </fieldset>
+
+  <div class="linha-quadros">
+    <fieldset class="quadro" style="flex:2">
+      <legend>Pagamento</legend>
+      <div class="campos">
+        <label>Data do recebimento: <input type="date" id="dataRec"></label>
+        <label class="check"><input type="checkbox" id="baixaIgual" checked> Baixa na mesma data</label>
+        <label>Data da baixa: <input type="date" id="dataBaixa" disabled></label>
+        <label style="flex:1">Tipo de recebimento: <select id="forma" style="min-width:280px"></select></label>
+        <label class="check" title="Não cobra a multa dos títulos (fica 0,00). Os juros continuam como o ERP calcula."><input type="checkbox" id="semMulta"> Abater a multa</label>
+        <label class="check" title="Não cobra os juros dos títulos (ficam 0,00)."><input type="checkbox" id="semJuros"> Abater os juros</label>
+      </div>
+      <div id="avisoForma" class="aviso" hidden></div>
+    </fieldset>
+    <div class="totais coluna"><label>Valor total: <output id="totSelecionados">0,00</output></label><label>Documentos selecionados: <output id="qtdSelecionados" class="qtd">0</output></label></div>
+  </div>
+
+  <fieldset class="quadro">
+    <legend>Contas a Receber para baixa <span class="dica">marque para redefinir; clique no nome para voltar o título</span></legend>
+    <div class="grade" id="gradeBaixa"></div>
+    <div class="rodape-grade"><div><button class="btn" id="btnVoltarTodos">Voltar todos ▲</button></div></div>
+  </fieldset>
+
+  <div class="linha-quadros">
+    <fieldset class="quadro" style="flex:2">
+      <legend>Redefinir baixas <span class="dica">vale para os marcados (sem marcados, para todos)</span></legend>
+      <div class="redefinir">
+        <div class="linha-redef">
+          <label>Desconto: <input id="rDesconto" class="num" value="0,00"></label><button class="btn" data-redef="desconto">Redefinir</button>
+          <label>Multa: <input id="rMulta" class="num" value="0,00"></label><button class="btn" data-redef="multa">Redefinir</button>
+          <label>Juros: <input id="rJuros" class="num" value="0,00"></label><button class="btn" data-redef="juros">Redefinir</button>
+        </div>
+        <div class="linha-redef">
+          <label>Retenção: <select id="rRetTipo" style="min-width:150px"></select></label>
+          <label>Valor retido: <input id="rRetValor" class="num" value="0,00"></label><button class="btn" data-redef="retencao" title="Troca as retenções dos marcados (sem marcados, de todos) por esta. Valor 0 tira a retenção">Redefinir</button>
+          <label>Nro. Cheque: <input id="rCheque" maxlength="6" style="width:90px"></label><button class="btn" data-redef="cheque">Redefinir</button>
+        </div>
+        <div class="linha-redef">
+          <label class="obs">Obs.: <input id="rObs" maxlength="30" style="width:320px"></label><button class="btn" data-redef="observacao">Redefinir</button>
+          <button class="btn" id="btnRecalcular" title="Volta multa e juros para o cálculo do ERP (Juros_Dia e ValorMulta do título) na data do recebimento">Recalcular multa e juros</button>
+        </div>
+      </div>
+    </fieldset>
+    <div class="totais coluna">
+      <label>Valor total: <output id="totBaixa">0,00</output></label>
+      <label>Documentos a baixar: <output id="qtdBaixa" class="qtd">0</output></label>
+      <button class="btn btn-primario btn-grande" id="btnBaixar" disabled>Baixar</button>
+    </div>
+  </div>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<div id="espera" class="espera" hidden><div><span class="girar"></span><span id="esperaTxt">Aguarde...</span></div></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

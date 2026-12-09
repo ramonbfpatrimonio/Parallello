@@ -12,8 +12,9 @@ const etapas = [
   ['Acompanhamento de Vendas (módulo)', 'node', ['src/modulos/acompanhamento/test/main-smoke.cjs']],
   ['Pesquisa de Relatórios', 'node', ['--test', ...readdirSync(resolve(raiz, pq)).filter((f) => f.endsWith('.test.js')).map((f) => `${pq}/${f}`)]],
   ['Indicador Logístico', 'node', ['src/modulos/indicador-logistico/test/engine.test.js']],
-  ['Cobrança', 'node', ['--test', 'src/modulos/cobranca/test/logica.test.mjs']],
+  ['Baixar Contas a Receber por Tipo de Documento', 'node', ['--test', 'src/modulos/baixa-contas-receber/test/regras.test.js']],
   // roda o arquivo direto (sem --test): no Windows, se o processo cair, o erro aparece na tela em vez de sumir
+  ['Instalador do Parallello (banco do cliente)', 'node', ['--test', 'tests/instalador-banco.test.mjs']],
   ['Parallello', 'node', ['tests/parallello.test.mjs']]
 ]
 // Regras do banco da nuvem (RLS): só com um PostgreSQL disponível (PGHOST=... npm test)
