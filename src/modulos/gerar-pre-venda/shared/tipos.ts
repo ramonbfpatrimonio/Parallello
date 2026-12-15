@@ -99,6 +99,7 @@ export interface ItemPdf {
 export interface PedidoPdf {
   numero: string // formato igual ao da planilha: "153331- 017"
   numeroLimpo: string // "153331-017"
+  pedidoCompra?: string // nº que vai para a pré-venda, quando é diferente de "numero" (ex.: o mesmo pedido para várias lojas)
   comprador: string // razão social do cliente (ex.: SUPERMERCADOS DB LTDA)
   loja: string // ex.: "17 - HIPER BOA VISTA"
   cnpjLoja: string // só dígitos, 14

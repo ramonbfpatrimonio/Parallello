@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { CATALOGO } from '../../modulos/catalogo.js'
+import { CATALOGO, porCategoria } from '../../modulos/catalogo.js'
 import { ICONES } from './icones.js'
 import marca from './assets/marca.svg'
 import { Login } from './Login.jsx'
@@ -473,10 +473,12 @@ function Inicio({ estado, abrir, irPara }) {
           <p className="cabeca-data">{dataPorExtenso(agora)}</p>
           <p className="cabeca-texto">
             {visiveis.length === 0
-              ? 'Nenhum sistema liberado ainda. Abra "Liberar módulos" e marque os sistemas que você usa.'
+              ? sessao.permitidos.length
+                ? 'Nenhum sistema na sua tela inicial ainda. Abra "Liberar módulos" e marque os sistemas que você usa.'
+                : 'Nenhum sistema foi liberado para você ainda. Fale com o administrador.'
               : 'Escolha um sistema. Os que você abrir ficam nas abas lá em cima, cada um do jeito que você deixou.'}
           </p>
-          {visiveis.length === 0 && (
+          {visiveis.length === 0 && sessao.permitidos.length > 0 && (
             <button className="botao primario" onClick={() => irPara('modulos')}>Liberar módulos</button>
           )}
         </section>
@@ -491,9 +493,11 @@ function Inicio({ estado, abrir, irPara }) {
         )}
       </div>
 
-      {visiveis.length > 0 && (
+      {porCategoria(visiveis).map((g) => (
+        <section key={g.id} className="categoria">
+          <h2 className="categoria-titulo">{g.nome}</h2>
         <ul className={`cards visao-${visao}`}>
-          {visiveis.map((m) => {
+          {g.modulos.map((m) => {
             const aberto = abertos.has(m.id)
             const erro = estado.erros[m.id]
             return (
@@ -521,7 +525,8 @@ function Inicio({ estado, abrir, irPara }) {
             )
           })}
         </ul>
-      )}
+        </section>
+      ))}
 
       <footer className="rodape">
         <span>Parallello {estado.versao}</span>

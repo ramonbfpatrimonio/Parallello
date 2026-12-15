@@ -7,6 +7,7 @@ const estrut = {
   'Baixas': cols([['NroBaixa','char',8,0],['TipoRec','char',2,0],['DataPag','date',3,0],['Valor','numeric',9,0],['DataBaixa','date',3,0],['Codigo','char',5,0],['DocPag','varchar',10,0],['NroLanc','varchar',4,0],['Carteira','varchar',2,0],['RowId','char',36,0]]),
 };
 const stmts = [];
+let PERIODO = null; // { de, ate } da tabela de parâmetros (DataFecha / DataAberta); null = tabela não existe
 const db = {
   async consultar(sql, p) {
     if (sql.includes("LIKE '%Reten%'")) {
@@ -15,6 +16,8 @@ const db = {
     }
     if (sql.includes('is_identity = 1')) return [{ N: 0 }];
     if (sql.includes('[EventosSistema]')) return [{ Tipo: 'A', Hora: '090052' }];
+    if (sql.includes('[DataFecha], [DataAberta]')) return [{ DataFecha: PERIODO.de, DataAberta: PERIODO.ate }];
+    if (sql.includes('sys.databases')) return [];
     if (sql.includes('[TiposRetencoes]')) return [{ Codigo: '01', Descricao: 'ISS', Conta: '' }, { Codigo: '02', Descricao: '', Conta: '' }, { Codigo: '03', Descricao: 'IR', Conta: '' }];
     if (sql.includes('GROUP BY t.name')) {
       const c = Object.keys(p).filter(k=>/^c\d/.test(k)).map(k=>p[k]);
@@ -23,6 +26,7 @@ const db = {
       if (c.includes('Hist1')) return [{ name: 'Movimento' }];
       if (c.includes('NroLanc')) return [{ name: 'Baixas' }];
       if (c.includes('Estacao')) return [{ name: 'EventosSistema' }];
+      if (c.includes('DataAberta')) return PERIODO ? [{ name: 'Parametros' }] : [];
     }
     if (sql.includes('sys.columns c INNER JOIN')) { const t = p.t.match(/\.\[([^\]]+)\]$/)[1]; return estrut[t] || []; }
     if (sql.includes('[TipoReceb], [Conta]')) return [{ Codigo: '12', TipoReceb: 'PIX - Banco BMP', Conta: '005', GrupoCxBco: '01', HistPad: '' }, { Codigo: '1 ', TipoReceb: 'DINHEIRO', Conta: '', GrupoCxBco: '', HistPad: '' }];
@@ -70,7 +74,7 @@ test('baixa integral e parcial: caixa, baixa, recebidas e contas a receber', asy
 });
 test('baixa antes do recebimento e caixa fechado: recusa', async () => {
   const erp = criarErp(db);
-  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ documento: 'X', dataRecebimento: '07/12/2026', dataBaixa: '06/12/2026' }]), /antes da data do recebimento/);
+  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ documento: 'X', dataRecebimento: '07/12/2026', dataBaixa: '06/12/2026' }]), /Data da baixa inferior à data do pagamento/);
   await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ documento: 'X', dataBaixa: '30/11/2026' }]), /fechado até/);
   await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '', usuario: 'T' }, [{ documento: 'X', dataBaixa: '06/12/2026' }]), /tipo de recebimento/);
   const amanha = new Date(); amanha.setDate(amanha.getDate() + 2);
@@ -127,4 +131,19 @@ test('evento do sistema no padrão do ERP', async () => {
   assert.equal(prm.evt, 'A'); assert.equal(prm.evu, 'THIAGO'); assert.equal(prm.eve, 'THIAGO-DELL'); assert.match(prm.evh, /^\d{6}$/);
   const x = stmts.filter((s) => s[0] === 'X').map((s) => s[1]);
   assert.ok(x.findIndex((s) => s.includes('EventosSistema')) < x.findIndex((s) => s.startsWith('DELETE CR')));
+});
+
+test('período aberto do ERP (DataFecha a DataAberta): nada antes nem depois', async () => {
+  const erp = criarErp(db);
+  const br = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const dia = (n) => { const d = new Date(hoje); d.setDate(d.getDate() + n); return d; };
+  PERIODO = { de: dia(-3), ate: dia(1) };
+  try {
+    assert.deepEqual(await erp.periodoAberto('Tandar').then((p) => [br(p.de), br(p.ate)]), [br(dia(-3)), br(dia(1))]);
+    const baixa = (rec, bx) => erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ documento: '006490-A/A', dataRecebimento: br(rec), dataBaixa: br(bx) }]);
+    await assert.rejects(baixa(dia(-4), dia(-4)), /data do recebimento .* fora do período aberto/);   // antes da DataFecha
+    await assert.rejects(baixa(dia(0), dia(2)), /data da baixa .* fora do período aberto/);            // depois da DataAberta
+    assert.equal((await baixa(dia(-3), dia(1))).baixas.length, 1);                                    // nas duas pontas: aceita
+  } finally { PERIODO = null; }
 });

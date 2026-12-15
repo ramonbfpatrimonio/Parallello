@@ -120,6 +120,45 @@ function criarErp(db) {
     return { tabela: null, aviso: achados.length ? `tabela de eventos em mais de um banco (${achados.map((a) => a.banco).join(', ')})` : 'tabela de Eventos do Sistema não achada no servidor' };
   }
 
+  /**
+   * Período aberto do ERP: tabela de parâmetros com DataFecha (fechado até) e DataAberta (aberto até).
+   * Só pode baixar com data do recebimento e data da baixa ENTRE as duas (incluindo os dois dias).
+   * Procura no banco da empresa e, se não achar, num banco central do ERP (como os Eventos do Sistema).
+   * Devolve { de, ate, tabela } ou { aviso } se não achar.
+   */
+  async function periodoAberto(banco) {
+    const cols = ['DataFecha', 'DataAberta', 'DataOpera'];
+    let alvo = null;
+    const local = await acharTabela(banco, cols).catch(() => []);
+    if (local.length === 1) alvo = `${id(banco)}.dbo.${id(local[0])}`;
+    else if (!local.length) {
+      const dbs = await db.consultar('SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 AND HAS_DBACCESS(name) = 1').catch(() => []);
+      const achados = [];
+      for (const { name } of dbs) {
+        if (String(name) === banco) continue;
+        const t = await acharTabela(String(name), cols).catch(() => []);
+        if (t.length === 1) achados.push({ banco: String(name), tabela: t[0] });
+      }
+      const prefixo = achados.filter((a) => banco.toUpperCase().startsWith(a.banco.toUpperCase())).sort((a, b) => b.banco.length - a.banco.length)[0];
+      const esc = prefixo || (achados.length === 1 ? achados[0] : null);
+      if (esc) alvo = `${id(esc.banco)}.dbo.${id(esc.tabela)}`;
+    }
+    if (!alvo) return { aviso: local.length > 1 ? `mais de uma tabela com DataFecha/DataAberta (${local.join(', ')})` : 'tabela de parâmetros (DataFecha/DataAberta) não achada' };
+    const l = await db.consultar(`SELECT TOP 1 [DataFecha], [DataAberta] FROM ${alvo} ORDER BY CASE WHEN [DataFecha] IS NULL THEN 1 ELSE 0 END`);
+    if (!l.length) return { aviso: 'tabela de parâmetros sem registro' };
+    const de = l[0].DataFecha ? semHora(l[0].DataFecha) : null, ate = l[0].DataAberta ? semHora(l[0].DataAberta) : null;
+    return { de, ate, tabela: alvo };
+  }
+
+  /** Confere se as datas da baixa estão no período aberto do ERP. Lança erro com a explicação se não estiverem. */
+  function conferirPeriodo(per, doc, dataRec, dataPag) {
+    if (!per || (!per.de && !per.ate)) return;
+    const fora = (d) => (per.de && d < per.de) || (per.ate && d > per.ate);
+    const faixa = `${per.de ? fmtData(per.de) : '...'} a ${per.ate ? fmtData(per.ate) : '...'}`;
+    if (fora(dataRec)) throw new Error(`No título ${doc}, a data do recebimento (${fmtData(dataRec)}) está fora do período aberto no ERP (${faixa}). Só dá para baixar entre essas datas. Nada foi gravado.`);
+    if (fora(dataPag)) throw new Error(`No título ${doc}, a data da baixa (${fmtData(dataPag)}) está fora do período aberto no ERP (${faixa}). Só dá para baixar entre essas datas. Nada foi gravado.`);
+  }
+
   /** Acha (e guarda por 10 min) as tabelas do caixa/banco, de baixas e as colunas de ligação de uma empresa. */
   async function tabelasCaixa(banco) {
     const c = cacheCaixa.get(banco);
@@ -269,7 +308,7 @@ function criarErp(db) {
       const dataRec = txt(i.dataRecebimento) ? lerData(i.dataRecebimento) : dataPag;   // dia em que o cliente pagou (DataPag)
       if (!dataRec) throw new Error(`Data do recebimento inválida no título ${doc} (use dd/mm/aaaa).`);
       if (dataRec > hoje) throw new Error(`A data do recebimento do título ${doc} está no futuro (é o dia em que o cliente pagou).`);
-      if (dataRec > dataPag) throw new Error(`No título ${doc}, a data da baixa (${fmtData(dataPag)}) é antes da data do recebimento (${fmtData(dataRec)}).`);
+      if (dataRec > dataPag) throw new Error(`Data da baixa inferior à data do pagamento no título ${doc} (baixa ${fmtData(dataPag)}, pagamento ${fmtData(dataRec)}). Nada foi gravado.`);
       const nn = (v) => Math.max(0, r2(num(v)));
       const principal = i.principal === null || i.principal === undefined || i.principal === '' ? null : nn(i.principal);
       if (principal !== null && principal <= 0) throw new Error(`O título ${doc} está sem valor para baixar.`);
@@ -279,6 +318,10 @@ function criarErp(db) {
         retencao: r2(retencoes.reduce((a, x) => a + x.valor, 0)), total: 0, parcial: false,
         cliente: '', mov: null, nroBaixa: '', valorErp: 0 };
     });
+
+    // período aberto do ERP (DataFecha a DataAberta): nada para trás nem para frente
+    const per = await periodoAberto(banco);
+    for (const p of plano) conferirPeriodo(per, p.doc, p.dataRec, p.dataPag);
 
     const caixa = await tabelasCaixa(banco);
     if (!caixa.tipos) throw new Error(`Não achei a tabela de Tipos de Recebimento da empresa ${empresa}: ${caixa.aviso}. Nada foi gravado.`);
@@ -497,7 +540,7 @@ function criarErp(db) {
     };
   }
 
-  return { tabelasCaixa, tiposRecebimento, tiposRetencao, tiposDocumento, localizar, baixar, limparCache: () => cacheCaixa.clear() };
+  return { periodoAberto, tabelasCaixa, tiposRecebimento, tiposRetencao, tiposDocumento, localizar, baixar, limparCache: () => cacheCaixa.clear() };
 }
 
 module.exports = { criarErp, encargos, lerData, fmtData };

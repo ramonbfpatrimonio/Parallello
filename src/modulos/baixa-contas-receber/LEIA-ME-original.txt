@@ -17,7 +17,10 @@ COMO ATUALIZAR O PROGRAMA INSTALADO (sem gerar instalador)
   Dois cliques em atualizar.bat. Ele monta a versao nova, fecha o programa, troca os arquivos
   no programa instalado e abre de novo. O instalador so e preciso na primeira vez.
 
-PRIMEIRA VEZ (botão Configurações)
+PRIMEIRA VEZ (configurações: aperte Ctrl+Shift+B; ficam escondidas de propósito)
+Na primeira vez o Ctrl+Shift+B pede para criar uma SENHA; depois ela é pedida sempre.
+Esqueceu a senha? Feche o programa, abra %APPDATA%\Baixa Contas a Receber\config.json
+no Bloco de Notas e apague a linha "senhaConfig" (com o que estiver dentro dela).
   1. Conexão com o SQL Server: servidor, instância ou porta, usuário e senha -> Salvar conexão.
   2. Empresas: "Incluir empresa", escolha o banco do ERP e dê o nome (ex.: INDUSTRIA, COMERCIO) -> Salvar empresas.
   3. Quem baixa neste computador: o nome que vai para o "Baixado por" do ERP.

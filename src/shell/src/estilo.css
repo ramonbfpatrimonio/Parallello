@@ -908,3 +908,20 @@ input[type=checkbox]:disabled { cursor: not-allowed; opacity: 0.35; }
 .config-geral { display: grid; gap: 18px; max-width: 560px; }
 .config-geral .linha-tempo { display: flex; align-items: flex-end; gap: 10px; }
 .config-geral .linha-tempo input { width: 110px; }
+
+/* Sistemas agrupados por categoria (tela inicial e Liberar módulos) */
+.categoria { margin-top: clamp(22px, 4vh, 40px); }
+.categoria + .categoria { margin-top: 28px; }
+.categoria-titulo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  font: 600 12.5px/1 var(--texto);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tinta-2);
+}
+.categoria-titulo::after { content: ''; flex: 1; height: 1px; background: var(--linha-suave); }
+.categoria .cards { margin-top: 0; }
+.pagina .categoria:first-of-type { margin-top: 8px; }

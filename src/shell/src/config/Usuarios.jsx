@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { CATALOGO } from '../../../modulos/catalogo.js'
+import { CATALOGO as CATALOGO_ORIGINAL, porCategoria } from '../../../modulos/catalogo.js'
+
+// na ordem das categorias (Cadastro, Financeiro, KPI, Relatórios, Pré-vendas, Produção)
+const CATALOGO = porCategoria(CATALOGO_ORIGINAL).flatMap((g) => g.modulos)
 import { ICONES } from '../icones.js'
 import { Campo, Modal } from '../Modal.jsx'
 import { mensagem, NOME_PAPEL } from '../util.js'

@@ -109,9 +109,7 @@ export function criarSessao({ pasta, catalogo, aoMudar }) {
     if (perfil.papel === 'admin') return contratados
     return contratados.filter((m) => (perfil.modulos ?? []).includes(m))
   }
-  /** O que aparece na tela inicial: o que a pessoa liberou, dentro do permitido. */
-  // Na tela inicial aparece tudo o que a pessoa liberou para si (mesmo sem permissão);
-  // a permissão é conferida só na hora de abrir o módulo.
+  /** O que a pessoa escolheu ver (em "Liberar módulos"). Na tela inicial entra só o que também é permitido (ver publico()). */
   function calcularVisiveis(escolhidos) {
     return idsModulos().filter((m) => (escolhidos ?? []).includes(m))
   }
@@ -340,8 +338,8 @@ export function criarSessao({ pasta, catalogo, aoMudar }) {
   // ------------------------------------------------------------ "Liberar módulos": cada um escolhe os seus
   async function definirMeusModulos(modulos) {
     if (!s.logado) throw new Error('Entre no Parallello.')
-    // pode liberar qualquer módulo para a própria tela; o acesso é conferido ao abrir
-    const pedidos = [...new Set(modulos ?? [])].filter((m) => idsModulos().includes(m))
+    // só entra o que foi liberado para a pessoa (permitido)
+    const pedidos = [...new Set(modulos ?? [])].filter((m) => s.permitidos.includes(m))
     if (s.modo?.startsWith('master')) {
       salvarLocal({ modulosAdministrador: pedidos })
       s.modulos = modulosDoMaster()
@@ -354,7 +352,7 @@ export function criarSessao({ pasta, catalogo, aoMudar }) {
       throw new Error('Sem internet: a escolha dos módulos é salva na nuvem. Tente de novo com internet.')
     }
     mudou()
-    return s.modulos
+    return s.modulos.filter((m) => s.permitidos.includes(m))
   }
   function lembrarPerfilOffline() {
     const login = normalizarLogin(s.perfil?.usuario || s.perfil?.email)
@@ -447,7 +445,8 @@ export function criarSessao({ pasta, catalogo, aoMudar }) {
       logado: s.logado,
       modo: s.modo,
       perfil: s.perfil,
-      modulos: s.modulos,
+      // na tela inicial só o que foi liberado para a pessoa (permitido) e que ela escolheu ver
+      modulos: s.modulos.filter((m) => s.permitidos.includes(m)),
       permitidos: s.permitidos,
       configLiberada: s.configLiberada,
       empresaAtual: s.empresaAtual,
@@ -482,7 +481,7 @@ export function criarSessao({ pasta, catalogo, aoMudar }) {
     publico,
     usuarioParaModulo,
     podeAbrir: (id) => s.logado && s.permitidos.includes(id),
-    estaNaTela: (id) => s.logado && s.modulos.includes(id),
+    estaNaTela: (id) => s.logado && s.modulos.includes(id) && s.permitidos.includes(id),
     definirMeusModulos,
     liberarConfig,
     fecharConfig,

@@ -25,16 +25,17 @@ const hojeIso = (dias = 0) => { const d = new Date(); d.setDate(d.getDate() + di
 
 /** Igual ao ERP: multa = ValorMulta se pago depois do vencimento; juros = (valor + multa) × Juros_Dia% × dias de atraso
  *  (conferido na Baixa de Documento do ERP: 006719-A/B, (88,31 + 1,77) × 0,2% × 27 dias = 4,86). */
-function encargos(t, dataRecBr) {
+function encargos(t, dataRecBr, abater = true) {
   const venc = brParaDate(t.vencimento), pago = brParaDate(dataRecBr);
   if (!venc || !pago) return { juros: 0, multa: 0, dias: 0 };
   const dias = Math.round((pago - venc) / 86400000);
   if (dias <= 0) return { juros: 0, multa: 0, dias: 0 };
   const multa = r2(Number(t.multa) || 0);
-  // "Abater a multa" (quadro Pagamento): a multa não é cobrada; os juros continuam como o ERP calcula
-  // "Abater os juros": os juros não são cobrados
-  const juros = $('#semJuros').checked ? 0 : r2((t.valor + multa) * (Number(t.taxaJuros) / 100) * dias);
-  return { dias, juros, multa: $('#semMulta').checked ? 0 : multa };
+  // "Abater a multa" / "Abater os juros" (quadro Pagamento) valem só para a grade de BAIXA (a de baixo).
+  // A grade de cima (localizados) sempre mostra multa e juros como o ERP calcula: abater = false.
+  const semJuros = abater && $('#semJuros').checked, semMulta = abater && $('#semMulta').checked;
+  const juros = semJuros ? 0 : r2((t.valor + multa) * (Number(t.taxaJuros) / 100) * dias);
+  return { dias, juros, multa: semMulta ? 0 : multa };
 }
 
 const estado = { empresas: [], usuario: '', localizados: [], naBaixa: new Map(), formas: [], tiposDoc: [], tiposRet: [], avisoRet: '' };
@@ -76,7 +77,21 @@ async function carregarEmpresa() {
   const d = await comEspera(() => bx.api('dadosEmpresa', bancoAtual()), 'Lendo os tipos da empresa...');
   if (!d) return;
   estado.formas = d.formas; estado.tiposDoc = d.tiposDoc; estado.tiposRet = d.retencoes || []; estado.avisoRet = d.avisoRetencoes || '';
-  desenharFormas(d.avisoFormas); desenharTiposDoc(); desenharTiposRet();
+  estado.periodo = d.periodo || null;
+  desenharFormas(d.avisoFormas); desenharTiposDoc(); desenharTiposRet(); desenharPeriodo();
+}
+// ---------- período aberto do ERP (DataFecha a DataAberta): nada para trás nem para frente ----------
+const isoBr = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+function foraDoPeriodo(iso) { const p = estado.periodo; return !!(iso && p && ((p.de && iso < p.de) || (p.ate && iso > p.ate))); }
+function desenharPeriodo() {
+  // só ajusta os limites do calendário; os avisos (período do ERP e data da baixa antes do pagamento)
+  // aparecem apenas quando clicar em Baixar
+  const p = estado.periodo, ate = (p && p.ate) || '';
+  $('#dataRec').min = (p && p.de) || ''; $('#dataRec').max = ate && ate < hojeIso() ? ate : hojeIso();
+  const rec = $('#dataRec').value, ini = (p && p.de) || '';
+  $('#dataBaixa').min = rec && rec > ini ? rec : ini; $('#dataBaixa').max = ate;
+  $('#periodoErp').hidden = true; $('#avisoBaixa').hidden = true;
+  $('#dataRec').classList.remove('falta'); $('#dataBaixa').classList.remove('falta');
 }
 function desenharTiposDoc() {
   const s = $('#tipoDoc'), v = s.value;
@@ -123,7 +138,7 @@ function desenharLocalizados() {
   const lista = estado.localizados.filter((t) => !estado.naBaixa.has(t.documento));
   const dr = dataRec();
   const corpo = lista.map((t) => {
-    const e = encargos(t, dr);
+    const e = encargos(t, dr, false);   // em cima: sem abatimento
     return el('tr', { class: 'clicavel', title: 'Clique para passar para a grade de baixa', onclick: () => passar([t]) },
       el('td', { class: 'cod' }, t.codigo), el('td', { class: 'nome' }, t.nome), el('td', null, t.tipo), el('td', null, t.documento), el('td', null, t.emissao),
       el('td', { class: e.dias > 0 ? 'atraso' : '' }, t.vencimento), el('td', { class: 'n' }, fmt(t.valor)), el('td', { class: 'n' }, fmt(0)),
@@ -286,7 +301,12 @@ async function baixar() {
   const dr = dataRec(), db = dataBaixa();
   if (!dr) { toast('Informe a data do recebimento.', 'erro'); return; }
   if (!db) { toast('Informe a data da baixa.', 'erro'); return; }
-  if (brParaDate(db) < brParaDate(dr)) { toast('A data da baixa não pode ser antes da data do recebimento.', 'erro'); return; }
+  if (brParaDate(db) < brParaDate(dr)) { desenharPeriodo(); toast(`Data da baixa inferior à data do pagamento (baixa ${db}, pagamento ${dr}).`, 'erro'); $('#dataBaixa').focus(); return; }
+  const pe = estado.periodo;
+  if (pe && (pe.de || pe.ate)) {
+    const isoDe = (br) => br.split('/').reverse().join('-');
+    if (foraDoPeriodo(isoDe(dr)) || foraDoPeriodo(isoDe(db))) { desenharPeriodo(); toast(`As datas precisam estar no período aberto do ERP: ${isoBr(pe.de) || '...'} a ${isoBr(pe.ate) || '...'}.`, 'erro'); return; }
+  }
   const empresa = $('#empresa').selectedOptions[0]?.textContent || '';
   const tot = itens.reduce((a, x) => a + totalItem(x), 0);
   const parciais = itens.filter((x) => x.principal < x.t.valor - 0.005).length;
@@ -350,7 +370,7 @@ async function abrirConfig() {
     linha('Nome', usuario),
     el('div', { class: 'cfg-botoes' }, el('button', { class: 'btn btn-primario', onclick: async () => { const v = await comEspera(() => bx.api('salvarUsuario', usuario.value)); if (v) { estado.usuario = v; $('#usuario').textContent = v; usuario.value = v; toast('Nome salvo.'); } } }, 'Salvar nome')),
     el('p', { class: 'cinza' }, el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); void bx.api('abrirPastaDados'); } }, 'Abrir a pasta de dados (histórico de baixas)')));
-  m.rodape.append(el('button', { class: 'btn btn-primario', onclick: () => m.fechar() }, 'Fechar'));
+  m.rodape.append(el('button', { class: 'btn btn-primario', onclick: () => { m.fechar(); void bx.api('sairConfig'); } }, 'Fechar'));
 }
 
 async function abrirHistorico() {
@@ -364,7 +384,7 @@ async function abrirHistorico() {
   m.corpo.append(el('div', { class: 'grade', style: 'max-height:60vh' }, el('table', null,
     el('thead', null, el('tr', null, ...['Quando', 'Quem', 'Empresa', 'Documento', 'Cliente', 'Recebido em', 'Baixa em', 'Tipo de recebimento', 'Retenção', 'Total recebido', '', 'Nº baixa', 'Lançamento'].map((c) => el('th', null, c)))),
     el('tbody', null, linhas.length ? linhas : el('tr', null, el('td', { colspan: 13, class: 'vazio' }, 'Nenhuma baixa feita por este programa neste computador.'))))));
-  m.rodape.append(el('button', { class: 'btn btn-primario', onclick: () => m.fechar() }, 'Fechar'));
+  m.rodape.append(el('button', { class: 'btn btn-primario', onclick: () => { m.fechar(); void bx.api('sairConfig'); } }, 'Fechar'));
 }
 
 // ---------- início ----------
@@ -392,9 +412,39 @@ $('#btnLocalizar').addEventListener('click', () => void localizar());
 $('#busca').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') void localizar(); });
 $('#btnPassarTodos').addEventListener('click', () => passar(estado.localizados));
 $('#btnVoltarTodos').addEventListener('click', () => voltar([...estado.naBaixa.keys()]));
-$('#dataRec').addEventListener('change', () => { if ($('#baixaIgual').checked) $('#dataBaixa').value = $('#dataRec').value; recalcularEncargos(); desenharTudo(); });
-$('#dataBaixa').addEventListener('change', () => desenharBaixa());
-$('#baixaIgual').addEventListener('change', () => { $('#dataBaixa').disabled = $('#baixaIgual').checked; if ($('#baixaIgual').checked) $('#dataBaixa').value = $('#dataRec').value; desenharBaixa(); });
+// ---------- campos de data em branco (sem o "dd/mm/aaaa" do Windows) ----------
+// Viram campo de texto: digita só os números (10122026) e as barras entram sozinhas; o botão 📅 abre o calendário.
+// Por dentro continuam respondendo .value em aaaa-mm-dd, como o campo de data normal.
+function campoDataEmBranco(el) {
+  const base = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const paraIso = (br) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(br || ''); if (!m) return ''; const d = new Date(+m[3], +m[2] - 1, +m[1]); return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1 ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+  const paraBr = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+  el.type = 'text'; el.placeholder = ''; el.inputMode = 'numeric'; el.maxLength = 10; el.autocomplete = 'off'; el.classList.add('campo-data');
+  Object.defineProperty(el, 'value', { configurable: true, get() { return paraIso(base.get.call(el)); }, set(v) { base.set.call(el, paraBr(v) || (/^\d{2}\/\d{2}\/\d{4}$/.test(v || '') ? v : '')); } });
+  let ultimo = el.value;
+  const avisar = () => { if (el.value !== ultimo) { ultimo = el.value; el.dispatchEvent(new Event('change')); } };
+  el.addEventListener('input', () => {
+    const dig = base.get.call(el).replace(/\D/g, '').slice(0, 8);
+    base.set.call(el, [dig.slice(0, 2), dig.slice(2, 4), dig.slice(4, 8)].filter(Boolean).join('/'));
+    el.classList.toggle('data-ruim', dig.length === 8 && !el.value);
+    if (dig.length === 8 && el.value) avisar();
+  }, true);
+  el.addEventListener('change', (ev) => { if (!ev.isTrusted) return; ev.stopImmediatePropagation(); avisar(); }, true);
+  el.addEventListener('blur', avisar);
+  // calendário
+  const cal = document.createElement('input'); cal.type = 'date'; cal.tabIndex = -1; cal.className = 'cal-oculto';
+  const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn-cal'; bt.title = 'Abrir o calendário'; bt.textContent = '📅'; bt.tabIndex = -1;
+  bt.onclick = () => { if (el.disabled) return; cal.value = el.value; cal.min = el.min || ''; cal.max = el.max || ''; try { cal.showPicker(); } catch { cal.focus(); } };
+  cal.addEventListener('change', () => { el.value = cal.value; avisar(); });
+  new MutationObserver(() => { bt.disabled = el.disabled; }).observe(el, { attributes: true, attributeFilter: ['disabled'] });
+  bt.disabled = el.disabled;
+  el.after(bt, cal);
+}
+['#venceDe', '#venceAte', '#dataRec', '#dataBaixa'].forEach((s) => campoDataEmBranco($(s)));
+
+$('#dataRec').addEventListener('change', () => { if ($('#baixaIgual').checked) $('#dataBaixa').value = $('#dataRec').value; recalcularEncargos(); desenharTudo(); desenharPeriodo(); });
+$('#dataBaixa').addEventListener('change', () => { desenharBaixa(); desenharPeriodo(); });
+$('#baixaIgual').addEventListener('change', () => { $('#dataBaixa').disabled = $('#baixaIgual').checked; if ($('#baixaIgual').checked) $('#dataBaixa').value = $('#dataRec').value; desenharBaixa(); desenharPeriodo(); });
 function avisoGrupo() {
   const f = estado.formas.find((x) => x.codigo === $('#forma').value);
   const falta = !!(f && f.conta && !f.grupo);
@@ -405,23 +455,62 @@ $('#forma').addEventListener('change', avisoGrupo);
 $('#semMulta').addEventListener('change', () => {
   const dr = dataRec();
   for (const x of estado.naBaixa.values()) x.multa = encargos(x.t, dr).multa;
-  desenharTudo();
-  toast($('#semMulta').checked ? 'Multa abatida: não será cobrada nos títulos da baixa.' : 'Multa voltou a ser cobrada.');
+  desenharBaixa(); atualizarTotais();
+  toast($('#semMulta').checked ? 'Multa abatida nos títulos da grade de baixa.' : 'Multa voltou a ser cobrada na grade de baixa.');
 });
 $('#semJuros').addEventListener('change', () => {
   const dr = dataRec();
   for (const x of estado.naBaixa.values()) { x.juros = encargos(x.t, dr).juros; x.encargosManuais = false; }
-  desenharTudo();
-  toast($('#semJuros').checked ? 'Juros abatidos: não serão cobrados nos títulos da baixa.' : 'Juros voltaram a ser cobrados.');
+  desenharBaixa(); atualizarTotais();
+  toast($('#semJuros').checked ? 'Juros abatidos nos títulos da grade de baixa.' : 'Juros voltaram a ser cobrados na grade de baixa.');
 });
 $('#btnRecalcular').addEventListener('click', () => { recalcularEncargos(true); desenharBaixa(); atualizarTotais(); toast('Multa e juros recalculados pela data do recebimento.'); });
 document.querySelectorAll('[data-redef]').forEach((b) => b.addEventListener('click', () => redefinir(b.dataset.redef)));
 $('#btnBaixar').addEventListener('click', () => void baixar());
-$('#btnConfig').addEventListener('click', () => void abrirConfig());
+// Configurações ficam escondidas: abrem com Ctrl+Shift+B e pedem senha
+async function pedirSenhaConfig() {
+  if (document.querySelector('.modal-fundo')) return;   // já tem uma janela aberta
+  const definida = await comEspera(() => bx.api('senhaConfigDefinida'));
+  if (definida === null) return;
+  const m = modal(definida ? 'Configurações' : 'Criar a senha das configurações', '420px');
+  const s1 = el('input', { type: 'password', style: 'width:100%', autocomplete: 'new-password' });
+  const s2 = el('input', { type: 'password', style: 'width:100%', autocomplete: 'new-password' });
+  const msg = el('p', { class: 'erro-senha' });
+  const entrar = async () => {
+    msg.textContent = '';
+    try {
+      if (definida) await bx.api('entrarConfig', s1.value); // no Parallello: a senha master
+      else {
+        if (s1.value !== s2.value) { msg.textContent = 'As duas senhas não são iguais.'; return; }
+        await bx.api('definirSenhaConfig', s1.value);
+      }
+    } catch (e) { msg.textContent = e.message || String(e); s1.select(); return; }
+    m.fechar(); void abrirConfig();
+  };
+  for (const i of [s1, s2]) i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') void entrar(); });
+  if (definida) m.corpo.append(el('label', { class: 'cfg-linha' }, el('span', null, 'Senha'), s1), msg);
+  else m.corpo.append(el('p', { class: 'cinza' }, 'Crie a senha que vai proteger as configurações (conexão e empresas). Guarde bem: ela será pedida sempre que apertar Ctrl+Shift+B.'),
+    el('label', { class: 'cfg-linha' }, el('span', null, 'Nova senha'), s1), el('label', { class: 'cfg-linha' }, el('span', null, 'Repita a senha'), s2), msg);
+  m.rodape.append(el('button', { class: 'btn', onclick: () => m.fechar() }, 'Cancelar'), el('button', { class: 'btn btn-primario', onclick: () => void entrar() }, definida ? 'Entrar' : 'Criar senha e abrir'));
+  s1.focus();
+}
+document.addEventListener('keydown', (ev) => {
+  if (ev.ctrlKey && ev.shiftKey && (ev.key === 'B' || ev.key === 'b' || ev.code === 'KeyB')) { ev.preventDefault(); void pedirSenhaConfig(); }
+});
 $('#btnHistorico').addEventListener('click', () => void abrirHistorico());
 $('#btnAtualizar').addEventListener('click', () => void atualizarDados());
 document.addEventListener('keydown', (ev) => { if (ev.key === 'F5') { ev.preventDefault(); void atualizarDados(); } });
-$('#trocarUsuario').addEventListener('click', (ev) => { ev.preventDefault(); void abrirConfig(); });
+// "trocar" muda só quem está baixando (não abre as configurações)
+function trocarUsuario() {
+  const m = modal('Quem está baixando', '420px');
+  const nome = el('input', { value: estado.usuario || '', maxlength: 30, style: 'width:100%' });
+  const salvar = async () => { const v = await comEspera(() => bx.api('salvarUsuario', nome.value)); if (v) { estado.usuario = v; $('#usuario').textContent = v; toast('Nome salvo.'); m.fechar(); } };
+  nome.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') void salvar(); });
+  m.corpo.append(el('p', { class: 'cinza' }, 'Vai para o "Baixado por" do Contas Recebidas no ERP.'), el('label', { class: 'cfg-linha' }, el('span', null, 'Nome'), nome));
+  m.rodape.append(el('button', { class: 'btn', onclick: () => m.fechar() }, 'Cancelar'), el('button', { class: 'btn btn-primario', onclick: () => void salvar() }, 'Salvar'));
+  nome.focus(); nome.select();
+}
+$('#trocarUsuario').addEventListener('click', (ev) => { ev.preventDefault(); trocarUsuario(); });
 
 $('#venceDe').value = hojeIso(-30); $('#venceAte').value = hojeIso();
 $('#dataRec').value = hojeIso(); $('#dataBaixa').value = hojeIso();

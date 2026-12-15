@@ -245,7 +245,7 @@ test('master sem internet: abre a configuração, começa sem módulos e libera 
   await assert.rejects(s.listarUsuarios(), /nuvem/, 'usuários precisam da nuvem')
 })
 
-test('usuário da nuvem: libera o que quiser para a tela, mas só abre o que tem permissão; depois entra sem internet', async () => {
+test('usuário da nuvem: na tela inicial só aparece o que foi liberado para ele; depois entra sem internet', async () => {
   const pasta = pastaTemp()
   const perfil = { id: 'u1', nome: 'João', usuario: 'joao', papel: 'operador', ativo: true, empresa_id: 'e1', empresa_nome: 'Hage', empresa_ativa: true, empresa_modulos: ['acompanhamento', 'indicador-logistico'], modulos: ['acompanhamento', 'gerar-pre-venda'], modulos_visiveis: ['acompanhamento', 'indicador-logistico'] }
   const logins = []
@@ -261,11 +261,11 @@ test('usuário da nuvem: libera o que quiser para a tela, mas só abre o que tem
   assert.equal(pub.modo, 'nuvem')
   assert.equal(pub.configLiberada, false)
   assert.deepEqual(pub.permitidos, ['acompanhamento'], 'gerar-pre-venda não foi contratado; indicador não foi permitido')
-  assert.deepEqual(pub.modulos, ['acompanhamento', 'indicador-logistico'], 'aparece tudo o que ele liberou para a tela')
+  assert.deepEqual(pub.modulos, ['acompanhamento'], 'indicador não foi liberado para ele: não aparece')
   assert.equal(s.podeAbrir('acompanhamento'), true)
-  assert.equal(s.podeAbrir('indicador-logistico'), false, 'mas só abre o que tem permissão')
+  assert.equal(s.podeAbrir('indicador-logistico'), false, 'e não abre o que não tem permissão')
   await s.definirMeusModulos(['acompanhamento', 'indicador-logistico', 'gerar-pre-venda'])
-  assert.deepEqual(escolhas.pop(), ['acompanhamento', 'indicador-logistico', 'gerar-pre-venda'], 'salva mesmo sem permissão')
+  assert.deepEqual(escolhas.pop(), ['acompanhamento'], 'só salva o que foi liberado para ele')
   assert.equal(s.podeAbrir('gerar-pre-venda'), false)
   await s.definirMeusModulos([])
   assert.deepEqual(escolhas, [[]])

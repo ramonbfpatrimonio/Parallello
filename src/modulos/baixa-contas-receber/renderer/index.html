@@ -13,7 +13,6 @@
     <span class="quem">Baixando como <b id="usuario">-</b> <a href="#" id="trocarUsuario">trocar</a></span>
     <button class="btn" id="btnAtualizar" title="Lê de novo do ERP os títulos, os tipos de documento, de recebimento e de retenção (F5)">⟳ Atualizar dados</button>
     <button class="btn" id="btnHistorico">Histórico de baixas</button>
-    <button class="btn" id="btnConfig">Configurações</button>
   </div>
 </header>
 
@@ -53,9 +52,11 @@
         <label class="check"><input type="checkbox" id="baixaIgual" checked> Baixa na mesma data</label>
         <label>Data da baixa: <input type="date" id="dataBaixa" disabled></label>
         <label style="flex:1">Tipo de recebimento: <select id="forma" style="min-width:280px"></select></label>
-        <label class="check" title="Não cobra a multa dos títulos (fica 0,00). Os juros continuam como o ERP calcula."><input type="checkbox" id="semMulta"> Abater a multa</label>
-        <label class="check" title="Não cobra os juros dos títulos (ficam 0,00)."><input type="checkbox" id="semJuros"> Abater os juros</label>
+        <label class="check" title="Não cobra a multa dos títulos da grade de baixa (fica 0,00). A grade de cima continua mostrando como o ERP calcula."><input type="checkbox" id="semMulta"> Abater a multa</label>
+        <label class="check" title="Não cobra os juros dos títulos da grade de baixa (ficam 0,00). A grade de cima continua mostrando como o ERP calcula."><input type="checkbox" id="semJuros"> Abater os juros</label>
       </div>
+      <div id="avisoBaixa" class="periodo fora" hidden></div>
+      <div id="periodoErp" class="periodo" hidden></div>
       <div id="avisoForma" class="aviso" hidden></div>
     </fieldset>
     <div class="totais coluna"><label>Valor total: <output id="totSelecionados">0,00</output></label><label>Documentos selecionados: <output id="qtdSelecionados" class="qtd">0</output></label></div>

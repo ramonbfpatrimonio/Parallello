@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const sql = require('mssql');
 const { criarErp } = require('./erp');
+const { ehSenhaMaster } = require('../../../compartilhado/master.js');
 
 const NA_PARALLELLO = 'As conexões com o banco ficam no Parallello: Ctrl+Shift+B na tela inicial (Configuração > Conexão com o banco).';
 
@@ -92,6 +93,12 @@ module.exports = function criarModulo(ctx) {
     try { fs.mkdirSync(ctx.pastaDados, { recursive: true }); fs.appendFileSync(arqLog, JSON.stringify(entrada) + '\n', 'utf8'); } catch { /* ignora */ }
   }
 
+  // Configurações (Ctrl+Shift+B no módulo): no Parallello a senha é a master; vale 20 min ou até fechar a janela
+  let configLiberadaAte = 0, tentativas = 0, bloqueioAte = 0;
+  const exigirConfig = () => {
+    if (Date.now() > configLiberadaAte) throw new Error('Configurações bloqueadas. Aperte Ctrl+Shift+B e digite a senha.');
+  };
+
   const api = {
     async estado() {
       const lista = await empresas();
@@ -107,8 +114,11 @@ module.exports = function criarModulo(ctx) {
     async dadosEmpresa(id) {
       const { erp, perfil } = await daConexao(id);
       const banco = perfil.banco;
-      const [tipos, formas, rets] = await Promise.all([erp.tiposDocumento(banco), erp.tiposRecebimento(banco), erp.tiposRetencao(banco).catch((e) => ({ lista: [], aviso: e.message }))]);
-      return { tiposDoc: tipos, formas: formas.lista, avisoFormas: formas.aviso, retencoes: rets.lista, avisoRetencoes: rets.aviso };
+      const [tipos, formas, rets, per] = await Promise.all([erp.tiposDocumento(banco), erp.tiposRecebimento(banco), erp.tiposRetencao(banco).catch((e) => ({ lista: [], aviso: e.message })),
+        erp.periodoAberto(banco).catch((e) => ({ aviso: e.message }))]);
+      const iso = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '');
+      return { tiposDoc: tipos, formas: formas.lista, avisoFormas: formas.aviso, retencoes: rets.lista, avisoRetencoes: rets.aviso,
+        periodo: { de: iso(per.de), ate: iso(per.ate), aviso: per.aviso || '' } };
     },
     async localizar({ banco: id, filtros }) {
       const { erp, perfil } = await daConexao(id);
@@ -128,7 +138,22 @@ module.exports = function criarModulo(ctx) {
       } catch { return []; }
     },
     async recarregar() { for (const r of porConexao.values()) r.erp.limparCache(); return true; },
-    async abrirPastaDados() { await shell.openPath(ctx.pastaDados); return true; },
+    async abrirPastaDados() { exigirConfig(); await shell.openPath(ctx.pastaDados); return true; },
+    /* ---- configurações (Ctrl+Shift+B): senha master do Parallello ---- */
+    async senhaConfigDefinida() { return true; },
+    async entrarConfig(senha) {
+      if (Date.now() < bloqueioAte) throw new Error(`Muitas tentativas erradas. Espere ${Math.ceil((bloqueioAte - Date.now()) / 1000)} segundos.`);
+      if (!ehSenhaMaster(String(senha || ''))) {
+        tentativas += 1;
+        if (tentativas >= 5) { bloqueioAte = Date.now() + 60000; tentativas = 0; throw new Error('Senha errada. Bloqueado por 1 minuto.'); }
+        throw new Error('Senha errada (é a senha master do Parallello).');
+      }
+      tentativas = 0;
+      configLiberadaAte = Date.now() + 20 * 60000;
+      return true;
+    },
+    async definirSenhaConfig() { throw new Error('No Parallello a senha das configurações é a senha master.'); },
+    async sairConfig() { configLiberadaAte = 0; return true; },
   };
 
   ctx.ipc.handle('api', async (_e, { metodo, dados } = {}) => {

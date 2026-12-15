@@ -40,7 +40,7 @@ function deItensPdf(p: PedidoPdf, arquivo: string): EstadoPedido {
     pdf: p,
     arquivo,
     cnpj: p.cnpjLoja,
-    pedidoCompra: p.numero,
+    pedidoCompra: p.pedidoCompra ?? p.numero,
     linhas: p.itens.map((it) => ({
       id: novoId(),
       codigoLido: it.gtin,

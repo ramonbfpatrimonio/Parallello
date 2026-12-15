@@ -193,6 +193,88 @@ export const MODELOS: ModeloPedido[] = [
       'Como o PDF não traz o CNPJ do fornecedor, não há o aviso de fornecedor diferente da conexão: confira o banco escolhido.'
     ],
     adicionadoEm: 'dezembro de 2026'
+  },
+  {
+    id: 'consinco',
+    nome: 'Modelo Assaí Atacadista (Sendas)',
+    emitidoPor: 'Consinco · Pedido de Compras (RelPedSuprim)',
+    reconhece: 'Título "PEDIDO DE COMPRAS", quadro "DADOS PARA FATURAMENTO" e tabela com a coluna "Produtos a Receber".',
+    descricao: 'Pedido de compras da SENDAS DISTRIBUIDORA S/A (Assaí Atacadista). Um PDF traz o mesmo número de pedido para várias lojas (LJ122, LJ146…): cada loja vira um pedido, com o CNPJ dela.',
+    unidade: 'Quantidade em caixas (Qtde) e Valor Unitário = preço da caixa; o ICMS ST vem em valor por item.',
+    conversao: 'Normalmente "Pedido em caixa": o valor da unidade (caixa + ST ÷ unidades) é multiplicado pela quantidade da caixa do ERP.',
+    cabecalho: [
+      { campo: 'Nº do pedido de compra', onde: '"PEDIDO DE COMPRAS 25467506/L" (vai para a pré-venda só o número: 25467506)' },
+      { campo: 'Loja e CNPJ', onde: '"DADOS PARA FATURAMENTO": "SENDAS DISTRIBUIDORA S/A LJ122 …" e "CNPJ"' },
+      { campo: 'Fornecedor e CNPJ', onde: '"FORNECEDOR": R. Social e CNPJ' },
+      { campo: 'Datas', onde: '"Data da emissão" e "Previsão de entrega"' },
+      { campo: 'Total para conferência', onde: 'Linha "TOTAIS" (valor dos itens) e "Valor total do pedido" (com ST)' }
+    ],
+    colunas: [
+      { nome: 'Cod Forn', uso: 'código do produto no fornecedor (busca no ERP, quando vem)' },
+      { nome: 'Seq', uso: 'código do cliente' },
+      { nome: 'Produtos a Receber', uso: 'descrição (conferência)' },
+      { nome: 'Emb.', uso: 'embalagem (CX 15 = caixa com 15)' },
+      { nome: 'Qtde', uso: 'quantidade (caixas)' },
+      { nome: 'Valor Unitário', uso: 'preço da caixa' },
+      { nome: 'Valor Item', uso: 'total sem ST' },
+      { nome: 'Valor IPI' },
+      { nome: 'Valor ICMS ST', uso: 'ST do item (entra no valor unitário)' },
+      { nome: 'Valor Desp.' },
+      { nome: 'Desconto Suframa' },
+      { nome: 'Bonificações e acréscimos' }
+    ],
+    exemplo: [
+      ['', '1222277', 'SEMENTE DE CHIA VIVA VITTA 150G', 'CX 15', '5,00', '131,1000', '655,50', '0,00', '0,00', '0,00', '0,00', '0,00'],
+      ['', '1439051', 'BISC ROSQUINHA FAZENDEIRO 300G COCO', 'CX 20', '20,00', '59,8000', '1.196,00', '0,00', '82,88', '0,00', '0,00', '0,00']
+    ],
+    observacoes: [
+      'O PDF não traz código de barras. Se o comprador preencher o "Cod Forn" (código do produto no fornecedor), ele é usado para buscar no ERP; senão, informe o código de cada item na tela do pedido.',
+      'Valor da unidade = (Valor Item + ICMS ST) ÷ (Qtde × caixa). Ex.: (1.196,00 + 82,88) ÷ (20 × 20) = 3,1972.',
+      'Confere a soma dos itens com a linha "TOTAIS" e com o "Valor total do pedido" de cada loja.'
+    ],
+    adicionadoEm: 'dezembro de 2026'
+  },
+  {
+    id: 'bemol',
+    nome: 'Modelo Bemol',
+    emitidoPor: 'SAP · Pedido de Compras (Bemol S/A)',
+    reconhece: 'Título "Pedido de Compras", "Nº Pedido:" e tabela com as colunas "EAN", "Num Vol" e "Cubagem".',
+    descricao: 'Pedido de compras da BEMOL S/A. Um pedido por PDF; o cliente é o CNPJ do "Endereço para emissão da DANFE" (ex.: CD FARMA TARUMA).',
+    unidade: 'Quantidade em unidades (Qtde, UM = PEÇ) e Custo unitário = preço da unidade; Num Vol = caixas.',
+    conversao: 'Normalmente "Pedido em unidade": a quantidade já vem em unidades e o preço é o da unidade.',
+    cabecalho: [
+      { campo: 'Nº do pedido de compra', onde: '"Nº Pedido: 4509158951"' },
+      { campo: 'Cliente (CNPJ)', onde: '"Endereço para emissão da DANFE": BEMOL S/A, "CNPJ: 04.565.289/0107-03 ( CD FARMA TARUMA )"' },
+      { campo: 'Fornecedor e CNPJ', onde: '"Fornecedor:" e a linha do "Cód.Forn." com o CNPJ' },
+      { campo: 'Data', onde: '"Data Emissão: 30.11.2026"' },
+      { campo: 'Total para conferência', onde: '"Total deste pedido" (Custo total)' }
+    ],
+    colunas: [
+      { nome: 'Itm' },
+      { nome: 'Material', uso: 'código do cliente' },
+      { nome: 'Descrição', uso: 'descrição (conferência)' },
+      { nome: 'EAN', uso: 'código de barras (busca no ERP)' },
+      { nome: 'Material fornecedor', uso: 'referência do fornecedor (quando não é o código do fornecedor)' },
+      { nome: 'Qtde', uso: 'quantidade (unidades)' },
+      { nome: 'UM' },
+      { nome: 'Num Vol', uso: 'caixas (Qtde ÷ Num Vol = unidades por caixa)' },
+      { nome: 'Custo unitário', uso: 'valor unitário' },
+      { nome: 'Custo total', uso: 'total (conferência)' },
+      { nome: 'Peso unit.' },
+      { nome: 'Peso total' },
+      { nome: 'Cubagem unitária' },
+      { nome: 'Cubagem total' }
+    ],
+    exemplo: [
+      ['010', '6035166', 'SH KIDS HIDRATEI 200ML', '7898749570471', '11070', '6', 'PEÇ', '1', '45,23', '271,38', '280,00', '1.680,00', '463,10', '2.778,60'],
+      ['020', '6035135', 'CR TRAT HIDRATEI NOITE 250ML', '7898970092049', '11070', '6', 'PEÇ', '1', '63,01', '378,06', '310,00', '1.860,00', '193,36', '1.160,16']
+    ],
+    observacoes: [
+      'Confere a soma dos itens com o "Total deste pedido" e avisa se faltar item.',
+      'A caixa de cada item é Qtde ÷ Num Vol, quando a divisão é exata (ex.: 6 PEÇ em 1 volume = caixa com 6).',
+      'O PDF não traz data de entrega nem ICMS ST.'
+    ],
+    adicionadoEm: 'dezembro de 2026'
   }
 ]
 

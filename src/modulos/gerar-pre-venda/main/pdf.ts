@@ -6,6 +6,8 @@ import { lerPedidosBluesoft, type PaginaPdf } from '@shared/pdf/bluesoft'
 import { ehPedido210, lerPedidos210 } from '@shared/pdf/pedido210'
 import { ehPedidoCiss, lerPedidosCiss } from '@shared/pdf/ciss'
 import { ehPedidoCissVitoria, lerPedidosCissVitoria } from '@shared/pdf/cissVitoria'
+import { ehPedidoConsinco, lerPedidosConsinco } from '@shared/pdf/consinco'
+import { ehPedidoBemol, lerPedidosBemol } from '@shared/pdf/bemol'
 
 type PdfJs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 let pdfjsCache: PdfJs | null = null
@@ -52,6 +54,8 @@ export function lerPaginas(paginas: PaginaPdf[], arquivo: string): ResultadoPdf 
   if (ehPedido210(paginas)) return { ...lerPedidos210(paginas, arquivo), modelo: 'pedido210' }
   if (ehPedidoCiss(paginas)) return { ...lerPedidosCiss(paginas, arquivo), modelo: 'ciss' }
   if (ehPedidoCissVitoria(paginas)) return { ...lerPedidosCissVitoria(paginas, arquivo), modelo: 'cissVitoria' }
+  if (ehPedidoConsinco(paginas)) return { ...lerPedidosConsinco(paginas, arquivo), modelo: 'consinco' }
+  if (ehPedidoBemol(paginas)) return { ...lerPedidosBemol(paginas, arquivo), modelo: 'bemol' }
   const r: ResultadoPdf = { ...lerPedidosBluesoft(paginas, arquivo), modelo: 'bluesoft' }
   if (r.pedidos.length === 0) {
     r.modelo = undefined
