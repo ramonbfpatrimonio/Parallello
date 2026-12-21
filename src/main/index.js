@@ -340,7 +340,10 @@ function criarAba(J, info) {
     return { action: 'deny' };
   });
   // a tela de um sistema nunca navega para fora dela mesma
+  // (sistema com servidor próprio, ex.: Cobrança: pode navegar dentro do endereço dele)
+  let origemServidor = '';
   wc.on('will-navigate', (e, url) => {
+    if (origemServidor && url.startsWith(origemServidor)) return;
     if (!DEV_URL || !url.startsWith(DEV_URL)) e.preventDefault();
   });
   wc.on('render-process-gone', (_e, detalhes) => {
@@ -358,7 +361,24 @@ function criarAba(J, info) {
   });
   wc.on('input-event', (_e, inp) => contarEntrada(wc.id, inp));
   const query = info.query ? '?' + new URLSearchParams(info.query) : '';
-  if (DEV_URL && !info.estatico) void wc.loadURL(`${DEV_URL}/${info.pagina}${query}`);
+  const servidor = ativos.get(dono)?.instancia?.endereco;
+  if (typeof servidor === 'function') {
+    // sistema web com servidor próprio (Cobrança): a tela é a dele, como num navegador
+    // (sem "Electron/" na identificação, a tela não tenta o modo "programa de desktop" dela)
+    wc.setUserAgent(wc.getUserAgent().replace(/\s*Electron\/\S+/, '').replace(/\s*parallello\/\S+/i, ''));
+    Promise.resolve()
+      .then(() => servidor())
+      .then((url) => {
+        origemServidor = url;
+        if (!wc.isDestroyed()) void wc.loadURL(url);
+      })
+      .catch((erro) => {
+        if (wc.isDestroyed()) return;
+        const msg = String(erro?.message ?? erro).replace(/[<&>]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' })[c]);
+        void wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
+          `<body style="font:15px system-ui;padding:40px;color:#16202b"><h2>${info.nome} não abriu</h2><p>${msg}</p><p>Feche a aba e abra de novo.</p></body>`));
+      });
+  } else if (DEV_URL && !info.estatico) void wc.loadURL(`${DEV_URL}/${info.pagina}${query}`);
   else void wc.loadFile(path.join(PASTA_RENDERER, info.pagina), info.query ? { query: info.query } : undefined);
   J.win.contentView.addChildView(view);
   return view;

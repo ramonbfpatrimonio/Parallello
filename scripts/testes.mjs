@@ -13,6 +13,7 @@ const etapas = [
   ['Pesquisa de Relatórios', 'node', ['--test', ...readdirSync(resolve(raiz, pq)).filter((f) => f.endsWith('.test.js')).map((f) => `${pq}/${f}`)]],
   ['Indicador Logístico', 'node', ['src/modulos/indicador-logistico/test/engine.test.js']],
   ['Baixar Contas a Receber por Tipo de Documento', 'node', ['--test', 'src/modulos/baixa-contas-receber/test/regras.test.js']],
+  ['Cobrança', 'node', ['src/modulos/cobranca/test/rodar.mjs']],
   // roda o arquivo direto (sem --test): no Windows, se o processo cair, o erro aparece na tela em vez de sumir
   ['Instalador do Parallello (banco do cliente)', 'node', ['--test', 'tests/instalador-banco.test.mjs']],
   ['Parallello', 'node', ['tests/parallello.test.mjs']]

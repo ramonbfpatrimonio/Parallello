@@ -1,0 +1,39 @@
+:root { --tinta: #14213D; --acento: #1F7A54; --linha: #DCE2EA; --suave: #F4F6F9; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.55 "Segoe UI", Inter, Arial, sans-serif; color: #1E2638; background: var(--suave); }
+.barra { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 24px; background: var(--tinta); color: #fff; }
+.barra-tit { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.c { width: 28px; height: 28px; border-radius: 8px; background: var(--acento); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.btn-imp { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 0; background: var(--acento); color: #fff; cursor: pointer; }
+.btn-imp:hover { background: #17603F; }
+main { max-width: 1000px; margin: 24px auto 60px; padding: 32px 44px; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(20,33,61,.08); }
+h1 { font-size: 30px; margin: 0 0 4px; color: var(--tinta); }
+.sub { color: #5B6578; margin: 0 0 24px; }
+.indice { background: var(--suave); border-radius: 10px; padding: 14px 22px; }
+.indice-tit { font-size: 15px; margin: 0 0 6px; border: 0; padding: 0; }
+.indice ol { margin: 0; padding-left: 4px; list-style: none; columns: 2; }
+.indice a { color: var(--tinta); text-decoration: none; line-height: 1.9; }
+.indice a:hover { text-decoration: underline; }
+h2 { font-size: 22px; color: var(--tinta); margin: 40px 0 12px; padding-top: 12px; border-top: 2px solid var(--linha); }
+h3 { font-size: 17px; color: var(--tinta); margin: 28px 0 10px; }
+p { margin: 8px 0; }
+table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; font-size: 14px; }
+th, td { border: 1px solid var(--linha); padding: 6px 9px; text-align: left; vertical-align: top; }
+th { background: var(--suave); font-weight: 600; }
+td:first-child { white-space: nowrap; }
+figure { margin: 12px 0; text-align: center; }
+figure img { max-width: 100%; border: 1px solid var(--linha); border-radius: 8px; }
+code { background: var(--suave); padding: 1px 5px; border-radius: 4px; }
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body { background: #fff; font-size: 11pt; }
+  .barra { display: none; }
+  main { max-width: none; margin: 0; padding: 0; box-shadow: none; border-radius: 0; }
+  .capa { page-break-after: always; }
+  h2 { page-break-before: always; border-top: 0; margin-top: 0; }
+  h2, h3 { page-break-after: avoid; }
+  figure, tr { page-break-inside: avoid; }
+  figure img { max-height: 235mm; object-fit: contain; }
+  .indice a { color: #000; }
+  table { font-size: 9.5pt; }
+}

@@ -105,4 +105,14 @@ export const CATALOGO = [
     fundo: '#f1f4f9',
     pagina: 'modulos/baixa-contas-receber/renderer/index.html',
   },
+  {
+    id: 'cobranca',
+    categoria: 'financeiro',
+    nome: 'Cobrança',
+    descricao: 'Carteira de cobrança dos operadores e supervisão: ligações, acordos, negativação, PIX e WhatsApp.',
+    cor: '#1d4ed8',
+    fundo: '#f4f6f9',
+    // sistema web com servidor próprio: a aba carrega o endereço dele (endereco() em src/modulos/cobranca/main/modulo.js)
+    servidor: true,
+  },
 ];

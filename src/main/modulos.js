@@ -10,4 +10,5 @@ export const FABRICAS = {
   'baixa-contas-receber': () => require('../modulos/baixa-contas-receber/main/modulo.js'),
   'analise-credito': () => require('../modulos/analise-credito/main/modulo.js'),
   'custo-producao': () => require('../modulos/custo-producao/main/modulo.js'),
+  cobranca: () => require('../modulos/cobranca/main/modulo.js'),
 };
