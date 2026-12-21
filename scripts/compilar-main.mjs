@@ -38,6 +38,7 @@ export async function compilarMain({ dev = false } = {}) {
   mkdirSync(out('main/manual'), { recursive: true })
   copyFileSync(resolve(raiz, 'src/modulos/analise-credito/manual/Manual do Usuario - Analise de Credito.pdf'), out('main/manual/Manual do Usuario - Analise de Credito.pdf'))
   await compilarCobranca()
+  await compilarPainelSupervisor()
   // preloads: um por tela. Só podem usar o módulo 'electron' (telas em sandbox).
   const preloads = {
     shell: src('preload/shell.js'),
@@ -50,7 +51,8 @@ export async function compilarMain({ dev = false } = {}) {
     'baixa-contas-receber': src('modulos/baixa-contas-receber/main/preload.js'),
     'analise-credito': src('modulos/analise-credito/main/preload.cjs'),
     'custo-producao': src('modulos/custo-producao/main/preload.js'),
-    cobranca: src('modulos/cobranca/main/preload.js')
+    cobranca: src('modulos/cobranca/main/preload.js'),
+    'painel-supervisor': src('modulos/painel-supervisor/main/preload.js')
   }
   await Promise.all(
     Object.entries(preloads).map(([nome, entrada]) =>
@@ -86,6 +88,37 @@ export async function compilarCobranca() {
   }
   const { versao } = JSON.parse(readFileSync(resolve(app, 'versao.json'), 'utf8'))
   writeFileSync(resolve(destino, 'package.json'), JSON.stringify({ name: 'cobranca', version: versao, private: true }, null, 2))
+}
+
+/**
+ * Painel de Supervisão (painel-supervisor): servidor próprio, como a Cobrança. Vai para out/painel-supervisor:
+ * servidor.js (um arquivo só, com mssql e nodemailer), public/ (telas) e vendor/leaflet (mapa).
+ */
+export async function compilarPainelSupervisor() {
+  const app = src('modulos/painel-supervisor/app')
+  const destino = out('painel-supervisor')
+  rmSync(destino, { recursive: true, force: true })
+  await build({
+    ...comum,
+    alias: {},
+    // o servidor.js do painel só liga sozinho quando é o programa principal: aqui quem liga é esta entrada
+    stdin: {
+      contents: "require('./servidor.js').iniciar().catch((e) => { console.error(e && e.message ? e.message : e); process.exit(1) })",
+      resolveDir: app,
+      sourcefile: 'entrada-parallello.js',
+      loader: 'js'
+    },
+    outfile: resolve(destino, 'servidor.js'),
+    external: ['electron', 'msnodesqlv8']
+  })
+  cpSync(resolve(app, 'public'), resolve(destino, 'public'), { recursive: true })
+  cpSync(resolve(raiz, 'node_modules/leaflet/dist'), resolve(destino, 'vendor/leaflet'), { recursive: true })
+  // fontes do Parallello (tema do painel: Bricolage Grotesque nos títulos, IBM Plex Sans nos textos)
+  const fontes = resolve(destino, 'public/fonts')
+  mkdirSync(fontes, { recursive: true })
+  for (const [pacote, pesos] of [['bricolage-grotesque', [500, 700]], ['ibm-plex-sans', [400, 500, 600, 700]]]) {
+    for (const p of pesos) copyFileSync(resolve(raiz, `node_modules/@fontsource/${pacote}/files/${pacote}-latin-${p}-normal.woff2`), resolve(fontes, `${pacote}-latin-${p}-normal.woff2`))
+  }
 }
 
 // Arquivos que não passam pelo Vite: a tela do Pesquisa de Relatórios (HTML/JS puro),

@@ -13,6 +13,7 @@ asarUnpack:
   - out/main/manual/**
   # Cobrança: o servidor dela roda num processo separado e lê as telas do disco
   - out/cobranca/**
+  - out/painel-supervisor/**
   - node_modules/pdfjs-dist/**
   - node_modules/msnodesqlv8/**
 win:

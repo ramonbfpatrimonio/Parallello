@@ -1,0 +1,7 @@
+{
+  "name": "painel-supervisor",
+  "productName": "Painel de Supervisão",
+  "version": "2.10.1",
+  "private": true,
+  "description": "Só a versão do painel (aparece na tela). As dependências ficam no package.json do Parallello."
+}

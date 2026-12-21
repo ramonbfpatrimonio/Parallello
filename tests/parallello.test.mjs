@@ -188,7 +188,7 @@ test('catálogo: ids únicos, todos com página, ícone e processo principal', a
   assert.equal(new Set(ids).size, ids.length)
   for (const m of CATALOGO) {
     // sistema com servidor próprio (Cobrança): a tela vem do servidor dele
-    if (m.servidor) assert.ok(fs.existsSync(path.join('src/modulos', m.id, 'app/src/main/servidor.ts')), m.id)
+    if (m.servidor) assert.ok(fs.existsSync(path.join('src/modulos', m.id, 'main/modulo.js')), m.id)
     else assert.ok(fs.existsSync(path.join('src', m.pagina)), m.pagina)
     assert.ok(fs.existsSync(path.join('src/modulos', m.id, 'icone.png')), m.id)
   }

@@ -1,0 +1,53 @@
+PAINEL DO SUPERVISOR - Parallello
+=================================
+
+Painel de supervisão de vendas que lê o ERP (SQL Server) direto, só com SELECT.
+Enquanto a conexão e as tabelas não estiverem configuradas, mostra dados de DEMONSTRAÇÃO.
+
+COMO ABRIR
+----------
+Opção 1 (sem instalar): dê dois cliques em iniciar.bat
+  - Na primeira vez ele baixa as dependências (precisa do Node.js 18 ou mais novo).
+  - Abre no navegador: http://localhost:3300
+
+Opção 2 (instalador para outros PCs): dê dois cliques em gerar-instalador.bat
+  - Gera instalador\Painel-Supervisor-Setup-1.0.0.exe
+  - Instalado, os dados ficam em %APPDATA%\Painel do Supervisor\dados
+
+PRIMEIRA VEZ
+------------
+O painel abre na tela "Conectar ao ATIVO". Preencha servidor, banco, usuário e senha
+e clique em Conectar. Ele acha as tabelas, entende quais operações são de venda
+(pelo nome da operação) e abre o painel com os números. Mais nada.
+Se der erro, ele aparece na tela e fica anotado em dados\erros.log.
+
+ATUALIZAR O PROGRAMA INSTALADO
+------------------------------
+Depois de receber arquivos novos, rode gerar-instalador.bat de novo e instale
+o instalador\Painel-Supervisor-Setup-<versão>.exe por cima. As configurações ficam.
+
+METAS (botão Metas)
+-------------------
+Por vendedor: faturamento, positivação %, mix, clientes novos e margem %.
+Dá para colar direto do Excel (código; fat; posit; mix; novos; margem).
+Opcional: meta por categoria. Ficam em dados\metas.json.
+
+TELAS
+-----
+- Painel: ritmo da equipe, projeção, alertas do dia, ranking, histórico de 12 meses,
+  metas por indicador, carteira, categorias, pedidos parados, clientes em queda,
+  produtos, preço/margem, prazo, financeiro, devoluções e comissão.
+- Clique no nome do vendedor: detalhe com roteiro para a conversa.
+- Clique no nome do cliente: detalhe com pauta para a visita.
+
+ACESSO PELA REDE
+----------------
+Por padrão só abre neste computador. Em Configurações > Acesso pela rede dá para
+liberar para outros PCs (http://IP-DESTE-PC:3300). Reinicie o painel depois.
+
+ARQUIVOS
+--------
+painel_supervisor.sql  -> as mesmas consultas em SQL puro, para conferir no SSMS
+src\consultas.js        -> consultas que o programa usa
+src\calculos.js         -> regras dos indicadores
+tests\                  -> testes (npm test)

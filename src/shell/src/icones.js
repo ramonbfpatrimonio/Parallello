@@ -9,6 +9,7 @@ import analiseCredito from '../../modulos/analise-credito/icone.png'
 import custoProducao from '../../modulos/custo-producao/icone.png'
 import baixaContasReceber from '../../modulos/baixa-contas-receber/icone.png'
 import cobranca from '../../modulos/cobranca/icone.png'
+import painelSupervisor from '../../modulos/painel-supervisor/icone.png'
 
 export const ICONES = {
   'gerar-pre-venda': gerarPreVenda,
@@ -20,5 +21,6 @@ export const ICONES = {
   'analise-credito': analiseCredito,
   'custo-producao': custoProducao,
   'baixa-contas-receber': baixaContasReceber,
-  cobranca
+  cobranca,
+  'painel-supervisor': painelSupervisor
 }

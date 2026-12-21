@@ -115,4 +115,14 @@ export const CATALOGO = [
     // sistema web com servidor próprio: a aba carrega o endereço dele (endereco() em src/modulos/cobranca/main/modulo.js)
     servidor: true,
   },
+  {
+    id: 'painel-supervisor',
+    categoria: 'kpi',
+    nome: 'Painel de Supervisão',
+    descricao: 'Ritmo da equipe, projeção, metas, carteira, margem e alertas do dia, lendo o ERP.',
+    cor: '#14a3ad',
+    fundo: '#e9edf0',
+    // sistema web com servidor próprio: a aba carrega o endereço dele (endereco() em src/modulos/painel-supervisor/main/modulo.js)
+    servidor: true,
+  },
 ];

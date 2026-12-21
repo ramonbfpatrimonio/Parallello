@@ -1,0 +1,880 @@
+{
+ "ajuda": [
+  {
+   "id": "faturado",
+   "nomes": [
+    "faturado",
+    "vendido",
+    "realizado",
+    "valor",
+    "venda",
+    "valor vendido",
+    "faturado no mes",
+    "faturado no mês",
+    "faturado no periodo",
+    "faturado no período",
+    "faturamento no mes",
+    "faturamento no mês",
+    "vendido no mes",
+    "vendido no mês",
+    "vendeu",
+    "unidades vendidas"
+   ],
+   "titulo": "Faturado / vendido",
+   "texto": "De onde vem: **Itens de Pedido.ValorTotal** dos pedidos de venda faturados no período.\n\n- Entra pedido com operação marcada como **venda** em Configurações (tipos de operação).\n- \"Faturado\" = pedido que não está cancelado e já tem data de saída ou nota fiscal.\n- A data usada é a **data de saída** do pedido; sem saída, a data do pedido.\n- Só entram os **tipos de produto** marcados em Configurações.\n- Bonificação e devolução não entram aqui: têm quadros próprios."
+  },
+  {
+   "id": "custo",
+   "nomes": [
+    "custo",
+    "custo r$",
+    "custo medio",
+    "custo médio"
+   ],
+   "titulo": "Custo",
+   "texto": "De onde vem: **Itens de Pedido.CustoComer × Quant**, somado item por item.\n\n- É o **custo comercial gravado no item na hora do pedido**, não o custo de hoje do cadastro do produto.\n- Se o custo do produto mudou depois, o pedido antigo continua com o custo da época."
+  },
+  {
+   "id": "margem",
+   "nomes": [
+    "margem",
+    "margem %",
+    "margem media",
+    "margem média",
+    "margem bruta",
+    "margem no periodo",
+    "margem no período",
+    "pedidos abaixo da margem minima",
+    "pedidos abaixo da margem mínima",
+    "preco e margem",
+    "preço e margem"
+   ],
+   "titulo": "Margem %",
+   "texto": "Conta: **(Faturado − Custo) ÷ Faturado**.\n\n- Faturado = soma de Itens de Pedido.ValorTotal.\n- Custo = soma de Itens de Pedido.CustoComer × Quant.\n- Exemplo: vendeu R$ 1.000 com custo de R$ 700 → margem de R$ 300 = **30%**.\n- Pedido com margem abaixo da **margem mínima** (Configurações) aparece em alerta."
+  },
+  {
+   "id": "margemr",
+   "nomes": [
+    "margem r$",
+    "lucro bruto"
+   ],
+   "titulo": "Margem R$",
+   "texto": "Conta: **Faturado − Custo**, em reais.\n\n- Faturado = soma de Itens de Pedido.ValorTotal.\n- Custo = soma de Itens de Pedido.CustoComer × Quant (custo gravado no pedido)."
+  },
+  {
+   "id": "desconto",
+   "nomes": [
+    "desconto",
+    "desconto %",
+    "desconto medio",
+    "desconto médio"
+   ],
+   "titulo": "Desconto %",
+   "texto": "Conta: **Desconto ÷ (Faturado + Desconto)**, ou seja, sobre o preço cheio.\n\n- Desconto = soma de Itens de Pedido.DescontoTotal.\n- Exemplo: tabela R$ 1.000, vendeu por R$ 950 → desconto de R$ 50 = **5%**.\n- \"Acima da política\" = pedido com desconto maior que o desconto máximo da operação (Operações)."
+  },
+  {
+   "id": "descontor",
+   "nomes": [
+    "desconto r$"
+   ],
+   "titulo": "Desconto R$",
+   "texto": "Soma de **Itens de Pedido.DescontoTotal** dos pedidos de venda faturados no período."
+  },
+  {
+   "id": "abaixomin",
+   "nomes": [
+    "itens abaixo do minimo",
+    "itens abaixo do mínimo",
+    "abaixo do minimo",
+    "abaixo do mínimo",
+    "perda no minimo",
+    "perda no mínimo",
+    "perda abaixo do minimo",
+    "abaixo do preco minimo",
+    "abaixo do preço mínimo",
+    "a menos que o minimo",
+    "a menos que o mínimo",
+    "a menos",
+    "preco minimo",
+    "preço mínimo"
+   ],
+   "titulo": "Itens abaixo do preço mínimo",
+   "texto": "Item vendido com **Itens de Pedido.ValorItem** menor que **Itens de Pedido.PrecoMin** (o preço mínimo gravado no item).\n\n- Perda = (preço mínimo − preço vendido) × quantidade."
+  },
+  {
+   "id": "participacao",
+   "nomes": [
+    "participacao",
+    "participação",
+    "% do total",
+    "peso",
+    "% dele"
+   ],
+   "titulo": "Participação",
+   "texto": "Conta: **valor da linha ÷ valor total** da tabela no mesmo período.\n\n- Exemplo: um fabricante com R$ 20 mil num total de R$ 100 mil = **20%**."
+  },
+  {
+   "id": "positivacao",
+   "nomes": [
+    "positivacao",
+    "positivação",
+    "positivados",
+    "clientes positivados",
+    "positivacao da carteira",
+    "positivação da carteira",
+    "positivados no mes",
+    "positivados no mês",
+    "nao compraram",
+    "não compraram",
+    "nao compraram no mes",
+    "não compraram no mês"
+   ],
+   "titulo": "Positivação",
+   "texto": "Conta: **clientes da carteira que compraram no período ÷ clientes da carteira**.\n\n- Carteira = clientes do cadastro ligados ao vendedor (campos Vendedor1 a Vendedor5 / setor).\n- \"Positivado\" = teve pelo menos um pedido de venda faturado no período."
+  },
+  {
+   "id": "ticket",
+   "nomes": [
+    "ticket medio",
+    "ticket médio",
+    "ticket"
+   ],
+   "titulo": "Ticket médio",
+   "texto": "Conta: **Faturado ÷ número de pedidos** no período."
+  },
+  {
+   "id": "mix",
+   "nomes": [
+    "mix por pedido",
+    "mix",
+    "itens por pedido",
+    "mix medio por pedido",
+    "mix médio por pedido",
+    "produtos por cliente",
+    "fabricantes por cliente",
+    "so 1 fabricante",
+    "só 1 fabricante"
+   ],
+   "titulo": "Mix por pedido",
+   "texto": "Conta: **média de produtos diferentes por pedido** no período.\n\n- Exemplo: 3 pedidos com 8, 10 e 12 produtos diferentes → mix de **10 itens**."
+  },
+  {
+   "id": "prazo",
+   "nomes": [
+    "prazo medio",
+    "prazo médio",
+    "prazo",
+    "prazo e condicoes",
+    "prazo e condições"
+   ],
+   "titulo": "Prazo médio",
+   "texto": "Média dos prazos da **condição de pagamento (operação)** de cada venda, **ponderada pelo valor**.\n\n- Venda maior pesa mais na média."
+  },
+  {
+   "id": "comissao",
+   "nomes": [
+    "comissao",
+    "comissão",
+    "comissao projetada",
+    "comissão projetada",
+    "comissao no periodo",
+    "comissão no período",
+    "comissao proj.",
+    "comissão proj."
+   ],
+   "titulo": "Comissão",
+   "texto": "Conta: **Itens de Pedido.ValorTotal × PerComis ÷ 100**, somado.\n\n- **Projetada** = comissão até hoje ÷ dias úteis passados × dias úteis do mês."
+  },
+  {
+   "id": "meta",
+   "nomes": [
+    "meta",
+    "% da meta",
+    "pct meta",
+    "atingido",
+    "% meta",
+    "% da meta do mes",
+    "% da meta do mês",
+    "meta dele",
+    "meta do periodo",
+    "meta do período"
+   ],
+   "titulo": "Meta e % da meta",
+   "texto": "- A meta vem da tela **Metas** (digitada no painel). Sem meta digitada, usa a tabela de metas do banco (painel_metas), se existir.\n- **% da meta** = realizado ÷ meta."
+  },
+  {
+   "id": "projecao",
+   "nomes": [
+    "projecao",
+    "projeção",
+    "projecao do mes",
+    "projeção do mês",
+    "projetado",
+    "fechamento previsto",
+    "projecao de fechamento",
+    "projeção de fechamento"
+   ],
+   "titulo": "Projeção do mês",
+   "texto": "Estimativa de quanto o mês vai fechar se o ritmo continuar.\n\n- Leva em conta o **dia da semana**: os dias que faltam pesam o que costumam vender (ex.: sábado vende menos que segunda).\n- Sem histórico suficiente: realizado ÷ dias úteis passados × dias úteis do mês.\n- Dias úteis = segunda a sexta (e sábado, se marcado), tirando os feriados das Configurações."
+  },
+  {
+   "id": "ritmo",
+   "nomes": [
+    "ritmo",
+    "status",
+    "no ritmo",
+    "situacao da meta",
+    "situação da meta"
+   ],
+   "titulo": "Ritmo (No ritmo / Atenção / Crítico)",
+   "texto": "Conta: **projeção ÷ meta**.\n\n- **No ritmo**: 100% ou mais.\n- **Atenção**: de 90% a 99%.\n- **Crítico**: abaixo de 90%."
+  },
+  {
+   "id": "necessario",
+   "nomes": [
+    "necessario por dia",
+    "necessário por dia",
+    "precisa por dia",
+    "por dia para bater",
+    "precisa por dia util",
+    "precisa por dia útil",
+    "diferenca por dia",
+    "diferença por dia"
+   ],
+   "titulo": "Necessário por dia",
+   "texto": "Conta: **(meta − realizado) ÷ dias úteis que faltam** no mês."
+  },
+  {
+   "id": "curva",
+   "nomes": [
+    "curva",
+    "curva abc",
+    "abc",
+    "clientes que fazem 80%",
+    "produtos que fazem 80%",
+    "10 maiores clientes",
+    "10 maiores produtos",
+    "3 maiores fabricantes"
+   ],
+   "titulo": "Curva ABC",
+   "texto": "Ordena do maior para o menor valor vendido (últimos 3 meses, ou o mês nos produtos) e acumula:\n\n- **A**: os primeiros que somam até 80% do valor.\n- **B**: de 80% a 95%.\n- **C**: o restante."
+  },
+  {
+   "id": "fabsel",
+   "nomes": [
+    "fabricantes que entram nos numeros",
+    "fabricantes que entram nos números"
+   ],
+   "titulo": "Fabricantes que entram nos números",
+   "texto": "Em **Configurações**, escolha quais fabricantes fazem parte do painel. Os desmarcados somem de **todas as telas e de todas as bases**: vendas, rankings, mix, estoque, metas por fabricante.\n\n- **Marcar todos / Desmarcar todos**: valem para a lista que está na tela (use a busca para marcar um grupo).\n- **Só os que venderam (90 dias)**: deixa marcado só quem teve venda recente.\n- Tudo marcado = todos os fabricantes (sem filtro)."
+  },
+  {
+   "id": "vencimento",
+   "nomes": [
+    "vencimento"
+   ],
+   "titulo": "Vencimento e lotes",
+   "texto": "Lido da **tabela de sublocais** do ATIVO (cada registro = um lote/vencimento do produto, só os com saldo).\n\n- A coluna mostra o **vencimento mais antigo** (o lote que vence primeiro, entre os que têm saldo).\n- **Clique no nome do produto** para ver **todos os lotes**: lote, local, vencimento, dias que faltam, quantidade e em quantos dias aquele lote termina de vender.\n- **risco** = algum lote já venceu ou, no ritmo de venda dos últimos 60 dias (vendendo primeiro o que vence antes), não acaba antes de vencer.\n- O quadro **Vencimento** filtra vencidos, os que vencem em até 30 dias e os em risco.\n- Aba **Produtos vencendo**: lista **cada lote** que vence no período escolhido (\"Vence de / até\", ou os atalhos Já vencidos, 7, 15, 30, 60 e 90 dias), com lote, local, quantidade, em quantos dias vende e o valor a custo. Marque \"incluir os já vencidos\" para somar os que já passaram."
+  },
+  {
+   "id": "ciclometa",
+   "nomes": [
+    "ciclo de venda",
+    "ciclo da meta",
+    "data base"
+   ],
+   "titulo": "Ciclo de venda e Data base",
+   "texto": "No cabeçalho.\n\n- **Ciclo de venda**: escolha o ciclo e o painel mostra **as vendas feitas dentro do ciclo** com **as metas do ciclo**. As datas De / Até ficam **travadas** (esmaecidas).\n- **Data base**: até que dia do ciclo você quer ver a venda. Padrão: hoje (ou o último dia, se o ciclo já terminou). O ritmo mede quanto do ciclo tinha passado até a Data base.\n- **Nenhum (usar as datas)**: volta a escolher o período pelas datas; a meta é a do mês do \"Até\".\n- A meta **não muda** quando você troca as datas; só quando troca o ciclo."
+  },
+  {
+   "id": "sugmes",
+   "nomes": [
+    "sugestao do mes",
+    "sugestão do mês",
+    "pedido sugerido",
+    "sugerido"
+   ],
+   "titulo": "Sugestão de compra do mês",
+   "texto": "É o **pedido sugerido** do cliente para o mês vigente, como fazem os sistemas de força de vendas de distribuidoras:\n\n- **Recompra**: para cada produto que ele comprou nos últimos 3 meses fechados, faz a **média com mais peso no mês mais recente** (pesos 1, 2 e 3) e tira o que ele **já comprou neste mês**. Quem compra de vez em quando recebe o tamanho de uma compra dele.\n- **Aumentar o mix**: produtos que **clientes parecidos** (compram entre metade e o dobro dele) levam e ele não.\n- **Valor estimado** = quantidade × último preço que ele pagou. Estoque em vermelho = menor que a sugestão.\n\nNa tela **Maiores**, a coluna mostra o valor da recompra que falta no mês; clique para ver os produtos."
+  },
+  {
+   "id": "telamaiores",
+   "nomes": [
+    "como usar a tela maiores"
+   ],
+   "titulo": "Tela Maiores: como usar",
+   "texto": "Mostra **quem mais vendeu e quem mais comprou** no período do cabeçalho (datas, equipe, região e base).\n\n- **Cartões do topo**: total vendido e concentração (\"10 maiores clientes = 30%\" = 10 clientes fazem 30% da venda).\n- **Botões**: escolha o ranking (Clientes, Produtos, Fabricantes, Vendedores, Categorias, Bairros, Pedidos, quem cresceu/caiu).\n- **Tabela**: Participação = pedaço da venda; Acumulado soma de cima para baixo; **A** = primeiros 80%, **B** até 95%, **C** o resto. Clique no título da coluna para ordenar.\n- **Mix comprado** \"28 de 400\" = comprou 28 produtos diferentes dos 400 que a empresa vendeu em 3 meses.\n- **Clique no cliente** para ver o que ele comprou, o que não comprou e a **sugestão de compra do mês**.\n\nDica: abra os clientes A, vá em \"Não comprou\" e passe ao vendedor o que oferecer."
+  },
+  {
+   "id": "mixjanela",
+   "nomes": [
+    "como usar a janela de mix"
+   ],
+   "titulo": "Janela do cliente: como usar",
+   "texto": "- **Comprou**: o que o cliente levou no período (quantidade, valor, última compra).\n- **Não comprou**: produtos da lista de comparação que ele não levou. Primeiro os que ele **já comprava e parou** (data em laranja), depois os que **mais clientes compram**. Veja o estoque antes de oferecer.\n- **Comparar com**: troca a lista (vendidos pela empresa em 3 meses, com estoque, só fabricantes que ele compra).\n- **Excel**: baixa a lista para mandar ao vendedor."
+  },
+  {
+   "id": "mixcli",
+   "nomes": [
+    "mix comprado",
+    "% do mix",
+    "do mix"
+   ],
+   "titulo": "Mix comprado do cliente",
+   "texto": "Quantos **produtos diferentes** o cliente comprou no período, de quantos existem na lista de comparação.\n\n- Lista padrão: produtos que a **empresa vendeu nos últimos 3 meses** (todas as regiões).\n- Exemplo: **28 de 400** = comprou 28 produtos diferentes; faltam 372.\n- **% do mix** = 28 ÷ 400.\n- Clique no cliente para ver a lista e trocar a comparação (com estoque, só fabricantes que ele compra, etc.)."
+  },
+  {
+   "id": "naocomprou",
+   "nomes": [
+    "nao comprou",
+    "não comprou"
+   ],
+   "titulo": "Não comprou",
+   "texto": "Produtos da lista de comparação que o cliente **não comprou** no período.\n\nNa janela do cliente, a ordem é:\n- primeiro os que ele **já comprava e parou** (data em laranja na coluna \"Já comprou antes\");\n- depois os que **mais clientes compram**: costumam ser venda fácil."
+  },
+  {
+   "id": "jacomprou",
+   "nomes": [
+    "ja comprou antes"
+   ],
+   "titulo": "Já comprou antes",
+   "texto": "Data da última compra deste produto **antes** do período escolhido. Em laranja: ele comprava e parou, bom produto para o vendedor retomar. \"nunca\" = nunca comprou nos dados carregados."
+  },
+  {
+   "id": "clicompram",
+   "nomes": [
+    "clientes que compram"
+   ],
+   "titulo": "Clientes que compram",
+   "texto": "Quantos clientes compraram este produto nos **últimos 3 meses** e a porcentagem sobre todos os clientes que compraram no mesmo intervalo. Quanto maior, mais \"fácil\" de vender."
+  },
+  {
+   "id": "carteira",
+   "nomes": [
+    "carteira",
+    "clientes da carteira",
+    "carteira de clientes",
+    "carteira da equipe"
+   ],
+   "titulo": "Carteira",
+   "texto": "Clientes do cadastro (**Clientes**) ligados ao vendedor pelos campos Vendedor1 a Vendedor5, ou pelo setor (Equipes de Vendas) quando o cliente está num setor."
+  },
+  {
+   "id": "situacaocli",
+   "nomes": [
+    "parados",
+    "parado",
+    "inativos",
+    "inativo",
+    "nunca",
+    "nunca compraram",
+    "sem compra"
+   ],
+   "titulo": "Situação do cliente",
+   "texto": "Pela **última compra** (pedido de venda faturado):\n\n- **Positivado**: comprou no período.\n- **Sem compra no período**: última compra há até 30 dias.\n- **Parado**: última compra entre 31 e 90 dias.\n- **Inativo**: mais de 90 dias sem comprar.\n- **Nunca**: nenhuma compra registrada."
+  },
+  {
+   "id": "recuperados",
+   "nomes": [
+    "recuperados",
+    "recuperado",
+    "perdidos",
+    "perdido",
+    "novos",
+    "clientes novos",
+    "reativados",
+    "perdidos no mes",
+    "perdidos no mês",
+    "recuperados no mes",
+    "recuperados no mês"
+   ],
+   "titulo": "Novos, recuperados e perdidos",
+   "texto": "- **Novo**: primeira compra da vida dentro do período.\n- **Recuperado**: voltou a comprar depois de mais de 90 dias parado.\n- **Perdido**: passou dos 90 dias sem comprar dentro do período."
+  },
+  {
+   "id": "recompra",
+   "nomes": [
+    "recompra atrasada",
+    "recompra",
+    "atrasados",
+    "intervalo de compra",
+    "clientes com recompra atrasada",
+    "compra a cada",
+    "atraso"
+   ],
+   "titulo": "Recompra atrasada",
+   "texto": "Para cada cliente o painel calcula o **intervalo normal entre compras** (mediana dos últimos pedidos).\n\n- Atrasado = está há **7 dias ou mais** sem comprar e já passou de **1,5 vez** o intervalo normal.\n- Exemplo: compra a cada 10 dias e está há 16 dias sem comprar → atrasado."
+  },
+  {
+   "id": "cobertura",
+   "nomes": [
+    "cobertura",
+    "clientes dele",
+    "cobertura da equipe",
+    "cobertura dele",
+    "cobertura equipe",
+    "+ clientes",
+    "% equipe"
+   ],
+   "titulo": "Cobertura",
+   "texto": "Conta: **clientes que compraram o produto/fabricante ÷ clientes positivados** (do vendedor ou da equipe)."
+  },
+  {
+   "id": "oportunidade",
+   "nomes": [
+    "oportunidades",
+    "oportunidade",
+    "sugestoes",
+    "sugestões",
+    "penetracao",
+    "penetração",
+    "clientes com sugestao",
+    "clientes com sugestão",
+    "clientes com produto para oferecer",
+    "oferecer (% dos parecidos que compram)",
+    "potencial por mes",
+    "potencial por mês"
+   ],
+   "titulo": "Oportunidades por cliente",
+   "texto": "Compara cada cliente com até 150 clientes **parecidos** (que compram de metade ao dobro do valor dele).\n\n- Sugere produtos que **40% ou mais** desses parecidos compram e ele não compra.\n- Mostra até 5 sugestões por cliente, mais os clientes com recompra atrasada."
+  },
+  {
+   "id": "volume",
+   "nomes": [
+    "volume",
+    "volumes",
+    "vol.",
+    "embalagem",
+    "unidades",
+    "volume (fator hl)",
+    "volumes vendidos no mes",
+    "volumes vendidos no mês",
+    "volumes por cliente",
+    "itens sem volume fechado"
+   ],
+   "titulo": "Volume",
+   "texto": "De onde vem: **Produtos.Fator_HL** (fator de volume do cadastro).\n\n- Fator 1 = cada unidade vendida é 1 volume.\n- Fator 1/15 (0,0667) = fecha 1 volume a cada 15 unidades.\n- Só conta **volume inteiro** (14 unidades de um fator 1/15 = 0 volume).\n- Sem Fator_HL, usa a embalagem do fornecedor (QutUndFor)."
+  },
+  {
+   "id": "ruptura",
+   "nomes": [
+    "ruptura",
+    "rupturas",
+    "% ruptura",
+    "cortado",
+    "perda na ruptura",
+    "% de ruptura",
+    "ruptura no mes",
+    "ruptura no mês",
+    "itens com ruptura",
+    "nao virou pedido",
+    "não virou pedido",
+    "lancado na pre-venda",
+    "lançado na pré-venda",
+    "faltou",
+    "qtd. que faltou"
+   ],
+   "titulo": "Ruptura",
+   "texto": "Diferença entre o que foi pedido na **pré-venda** (PrevendasItens) e o que entrou no **pedido** (Itens de Pedido).\n\n- Ruptura = quantidade da pré-venda − quantidade do pedido, por produto.\n- Valor perdido = quantidade que faltou × preço da pré-venda."
+  },
+  {
+   "id": "corte",
+   "nomes": [
+    "corte",
+    "cortes",
+    "conferido",
+    "cortado na conferencia",
+    "cortado na conferência",
+    "qtd. cortada"
+   ],
+   "titulo": "Corte",
+   "texto": "Item do pedido **conferido com quantidade menor que a vendida**: Itens de Pedido.QuantConf < Quant."
+  },
+  {
+   "id": "situacaoped",
+   "nomes": [
+    "a faturar",
+    "carteira a faturar",
+    "pedidos em aberto",
+    "situacao",
+    "situação",
+    "situacao do pedido",
+    "situação do pedido",
+    "aberto",
+    "faturado/entregue",
+    "entregue"
+   ],
+   "titulo": "Situação do pedido",
+   "texto": "- **Aberto**: ainda sem nota fiscal (NFsClientes).\n- **Faturado**: tem nota fiscal, mas a carga ainda não foi acertada.\n- **Entregue**: tem nota fiscal e a carga (a mais próxima da data do pedido) está com Situação **A** (acertada).\n- \"Aberto · Crédito\" etc.: pedido parado pelo motivo de bloqueio."
+  },
+  {
+   "id": "bonificacao",
+   "nomes": [
+    "bonificacao",
+    "bonificação",
+    "bonificado",
+    "bonificacao no mes",
+    "bonificação no mês"
+   ],
+   "titulo": "Bonificação",
+   "texto": "Pedidos com operação do tipo **bonificação** (marcada em Configurações).\n\n- Valor = Itens de Pedido.ValorTotal; custo = CustoComer × Quant.\n- Não entra no faturado nem na meta."
+  },
+  {
+   "id": "devolucao",
+   "nomes": [
+    "devolucao",
+    "devolução",
+    "devolucoes",
+    "devoluções",
+    "devolvido",
+    "devolucoes no mes",
+    "devoluções no mês"
+   ],
+   "titulo": "Devolução",
+   "texto": "Pedidos com operação do tipo **devolução** (marcada em Configurações), com o motivo (CodRet).\n\n- Não é descontado do faturado do painel: aparece no quadro próprio."
+  },
+  {
+   "id": "vencidos",
+   "nomes": [
+    "titulos vencidos",
+    "títulos vencidos",
+    "vencido",
+    "em aberto",
+    "financeiro",
+    "financeiro da carteira"
+   ],
+   "titulo": "Títulos vencidos",
+   "texto": "De onde vem: **Contas a Receber** dos clientes da carteira.\n\n- Vencido = data de vencimento antes de hoje e ainda em aberto."
+  },
+  {
+   "id": "gps",
+   "nomes": [
+    "no ponto",
+    "fora do ponto",
+    "distancia",
+    "distância",
+    "longe",
+    "ponto a",
+    "ponto b"
+   ],
+   "titulo": "No ponto / fora do ponto",
+   "texto": "- **Ponto A**: endereço do cliente geolocalizado no cadastro (URPClientesGeolocalizacao).\n- **Ponto B**: onde o pedido foi feito (latitude/longitude da pré-venda).\n- **No ponto**: até o raio definido em Configurações (padrão 300 m).\n- Sem coordenada em um dos dois, não dá para medir."
+  },
+  {
+   "id": "anterior",
+   "nomes": [
+    "vs. mes anterior",
+    "vs. mês anterior",
+    "vs anterior",
+    "variacao",
+    "variação",
+    "vs. média 3m",
+    "vs. ano anterior",
+    "ano anterior",
+    "vs. anterior",
+    "vs. media 3m dele",
+    "vs. média 3m dele",
+    "media 3 meses",
+    "média 3 meses",
+    "clientes ano anterior"
+   ],
+   "titulo": "Comparações",
+   "texto": "- **Mês anterior**: mesmo número de dias do mês passado (1 a 12 contra 1 a 12).\n- **Média 3m**: média mensal dos 3 meses anteriores.\n- **Ano anterior**: mesmo período do ano passado."
+  },
+  {
+   "id": "contribuicao",
+   "nomes": [
+    "margem de contribuicao",
+    "margem de contribuição",
+    "contribuicao %",
+    "contribuição %",
+    "contribuicao r$",
+    "contribuição r$",
+    "do faturado a margem de contribuicao",
+    "do faturado à margem de contribuição"
+   ],
+   "titulo": "Margem de contribuição",
+   "texto": "Conta: **Faturado − Custo − Impostos − Comissão − Custo do prazo − Frete**, dividido pelo faturado.\n\n- **Impostos**: ICMS, PIS e COFINS gravados no item do pedido (Itens de Pedido.ICMSNItem, ValorPIS, ValorCOFIN). O ICMS-F (ICMSFItem) só entra se marcado em Configurações.\n- **Comissão**: ValorTotal × PerComis do item.\n- **Custo do prazo**: valor × dias de prazo da operação ÷ 30 × juros ao mês (Configurações, padrão 2%).\n- **Frete**: % sobre a venda (Configurações, padrão 0%).\n- Mostra quanto de fato sobra de cada venda para pagar a empresa."
+  },
+  {
+   "id": "impostos",
+   "nomes": [
+    "impostos"
+   ],
+   "titulo": "Impostos",
+   "texto": "Soma de **Itens de Pedido.ICMSNItem + ValorPIS + ValorCOFIN** dos pedidos de venda. O ICMS-F só entra se marcado em Configurações → Margem de contribuição."
+  },
+  {
+   "id": "custoprazo",
+   "nomes": [
+    "custo do prazo",
+    "custo do prazo dado"
+   ],
+   "titulo": "Custo do prazo",
+   "texto": "Quanto custa financiar o prazo dado ao cliente: **valor × dias de prazo da operação ÷ 30 × juros ao mês**. O juro é o de Configurações (padrão 2% ao mês)."
+  },
+  {
+   "id": "idade",
+   "nomes": [
+    "vencido ha 1-30 dias",
+    "vencido há 1-30 dias",
+    "vencido ha 31-60 dias",
+    "vencido há 31-60 dias",
+    "vencido ha 61-90 dias",
+    "vencido há 61-90 dias",
+    "vencido ha 90+ dias",
+    "vencido há 90+ dias",
+    "idade",
+    "por idade do atraso",
+    "1-30 dias",
+    "31-60 dias",
+    "61-90 dias",
+    "90+ dias",
+    "maior atraso",
+    "ja devia",
+    "já devia"
+   ],
+   "titulo": "Idade da dívida",
+   "texto": "Títulos do **Contas a Receber** dos clientes da carteira, separados por quantos dias passaram do vencimento (DataVen):\n\n- **1-30**, **31-60**, **61-90** e **90+** dias.\n- Quanto mais velho, mais difícil de receber."
+  },
+  {
+   "id": "vendarisco",
+   "nomes": [
+    "vendido para quem deve",
+    "vendeu p/ quem deve",
+    "vendas no periodo para clientes com titulo vencido ha mais de 30 dias",
+    "vendas no período para clientes com título vencido há mais de 30 dias"
+   ],
+   "titulo": "Vendido para quem deve",
+   "texto": "Pedidos de venda faturados no período para clientes que já tinham **título vencido há mais de 30 dias**. É venda com risco alto de não receber."
+  },
+  {
+   "id": "cobestoque",
+   "nomes": [
+    "da para (dias)",
+    "dá para (dias)",
+    "venda/dia",
+    "vai faltar",
+    "em falta",
+    "excesso",
+    "normais",
+    "estoque a custo"
+   ],
+   "titulo": "Estoque e giro",
+   "texto": "- **Venda/dia**: média vendida nos últimos 60 dias (sem venda, usa a demanda diária do cadastro de estoque).\n- **Dá para (dias)**: estoque disponível ÷ venda por dia.\n- **Em falta**: vende, mas está sem estoque. **Vai faltar**: menos de 7 dias.\n- **Parado**: tem estoque e não vendeu nada em 60 dias. **Excesso**: mais de 90 dias de estoque.\n- **Estoque a custo**: estoque × custo médio das vendas."
+  },
+  {
+   "id": "canal",
+   "nomes": [
+    "venda por tipo de pdv (canal)",
+    "venda por categoria do cliente",
+    "canal",
+    "positivacao de cada vendedor em cada canal",
+    "positivação de cada vendedor em cada canal"
+   ],
+   "titulo": "Canais de clientes",
+   "texto": "Agrupa os clientes pelo **Tipo de PDV** (Clientes.TipoPDV) ou pela **Categoria** (Clientes.Categoria) do cadastro.\n\n- Positivação = clientes do canal que compraram ÷ clientes do canal na carteira.\n- A matriz mostra cada vendedor em cada canal: onde ele é forte e onde está fraco."
+  },
+  {
+   "id": "semana",
+   "nomes": [
+    "faturado por semana (em r$ mil)",
+    "tendencia",
+    "tendência",
+    "em que parte do mes cada um vende",
+    "em que parte do mês cada um vende",
+    "do dia 22 em diante"
+   ],
+   "titulo": "Evolução semanal",
+   "texto": "- Cada célula é o faturado da semana (segunda a domingo), em R$ mil.\n- Cor: comparado com a **média do próprio vendedor** nas 11 semanas fechadas. Azul acima, vermelho abaixo.\n- **Tendência**: últimas 4 semanas contra as 4 anteriores.\n- **Parte do mês**: quanto da venda dos 3 meses anteriores caiu em cada semana do mês. Do dia 22 em diante perto de 30% é normal."
+  },
+  {
+   "id": "horario",
+   "nomes": [
+    "comeca (media)",
+    "começa (média)",
+    "termina (media)",
+    "termina (média)",
+    "horas em campo",
+    "atendimentos/dia",
+    "por hora",
+    "dias comecou depois das 9h",
+    "dias começou depois das 9h",
+    "dias parou antes das 16h",
+    "atendimentos por hora do dia"
+   ],
+   "titulo": "Horário de trabalho",
+   "texto": "Vem da **hora da pré-venda/visita** gravada pelo celular (Prevendas.HoraVisita).\n\n- **Começa / Termina**: média da primeira e da última pré-venda do dia.\n- **Horas em campo**: da primeira à última.\n- Vermelho: começa depois das 9h. Laranja: termina antes das 16h."
+  }
+ ],
+ "telas": [
+  {
+   "id": "comeco",
+   "titulo": "Como o painel funciona",
+   "tela": "painel",
+   "texto": "O painel **só lê** o banco do ATIVO (nunca altera nada) e mostra os números da equipe de vendas.\n\n**No cabeçalho**, em todas as telas:\n- **Base**: aparece quando há duas ou mais conexões. \"Todas (juntas)\" junta cliente (pelo CNPJ/CPF) e vendedor (pelo CPF); pedidos, notas, produtos e fabricantes ficam com o nome da base.\n- **Região**: Manaus (capital), interior ou uma cidade. No **Painel**, no **Resumo** e na tela do **vendedor**, a região escolhe **os vendedores que atendem a cidade**: aparecem só eles, com a venda inteira de cada um e a **meta do ciclo**. Nas telas de clientes, mapa, maiores e canais, a região filtra **os clientes da cidade**.\n- **Equipe**: filtra uma equipe de vendas.\n- **Período**, **De** e **Até**: o intervalo dos números. \"Hoje\", \"Este mês\", \"Mês passado\", \"Últimos 30 dias\", \"Este ano\" ou datas escolhidas.\n- **Atualizar**: lê o ATIVO de novo (os números ficam guardados por 5 minutos).\n\nNos números com **?** ao lado, clique para ver de onde vem e como é a conta.\nToda tabela tem o botão **Excel** para baixar."
+  },
+  {
+   "id": "painel",
+   "titulo": "Painel",
+   "tela": "painel",
+   "texto": "A tela principal da equipe. Tem 5 abas:\n\n- **Visão geral**: faturado, meta, % da meta, projeção do mês, ritmo, positivação, ticket, mix, margem e os alertas do dia.\n- **Vendedores**: cada vendedor com realizado, meta, ritmo e indicadores. Clique no nome para abrir a tela do vendedor.\n- **Fabricantes e produtos**: venda por fabricante, curva ABC e a matriz vendedor × fabricante.\n- **Clientes**: carteira, positivação, clientes em queda e situação.\n- **Pedidos e financeiro**: pedidos parados, a faturar, falta de estoque, títulos vencidos.\n\nOs **alertas** são clicáveis e levam ao detalhe."
+  },
+  {
+   "id": "vendfab",
+   "titulo": "Vendedor × fabricante",
+   "tela": "painel",
+   "texto": "Aba do Painel com quanto cada vendedor vendeu de cada fabricante, com o total por vendedor e por fabricante. Os botões em cima trocam o que é mostrado:\n\n- **Pré-venda**: o que o vendedor lançou no celular (quantidade × preço da pré-venda).\n- **Pedidos**: o que vale para o faturamento (itens dos pedidos de venda faturados).\n- **Pedido − devoluções**: o faturado menos o que voltou de devolução no período.\n- **Pré-venda × pedido**: quanto da pré-venda não virou pedido. Vermelho = perdeu (ruptura, corte ou ainda não faturado).\n- Aparecem só fabricantes com movimento no período. Colunas: os **10 maiores** (ou 20, ou todos), e o resto somado em **Outros**.\n- **Fixar fabricantes**: os marcados aparecem sempre como coluna.\n- A **setinha** ao lado do vendedor abre a lista de todos os fabricantes dele, com pré-venda, pedidos, devoluções e a diferença."
+  },
+  {
+   "id": "vendedor",
+   "titulo": "Tela do vendedor",
+   "tela": "painel",
+   "texto": "Abre ao clicar no nome de um vendedor.\n\n- Meta, realizado, projeção e o tracinho de \"esperado até hoje\".\n- Indicadores comparados com a equipe (positivação, ticket, mix, margem, desconto, prazo, comissão, títulos vencidos).\n- **Roteiro para a conversa**: os pontos que merecem atenção com esse vendedor.\n- Clientes da carteira que ainda não compraram, venda por categoria e últimos 6 meses.\n- Fabricantes, metas por produto, produtos que mais vende e os da curva A para trabalhar.\n- Pedidos recentes com a situação (aberto, faturado, entregue) e o **plano de ação** dele."
+  },
+  {
+   "id": "cliente",
+   "titulo": "Tela do cliente",
+   "tela": "clientes",
+   "texto": "Abre ao clicar no nome de um cliente.\n\n- Cadastro, vendedor, compras dos últimos 12 meses, ticket e mix.\n- Pedidos com nota fiscal e situação.\n- Títulos em aberto e vencidos.\n- **Sugestões**: produtos que clientes parecidos compram e ele não.\n- Produtos que ele **parou de comprar**."
+  },
+  {
+   "id": "resumo",
+   "titulo": "Resumo do dia",
+   "tela": "resumo",
+   "texto": "Um resumo para ler rápido: o que foi vendido no período escolhido (De/Até), pedidos, clientes, ticket e o acumulado do mês contra a meta, por vendedor. O botão do menu já abre em **Hoje**. O quadro **Para mandar no WhatsApp** tem o texto pronto: clique em Copiar texto."
+  },
+  {
+   "id": "sugestoes",
+   "titulo": "Sugestão de compra",
+   "tela": "sugestoes",
+   "texto": "Lista os **clientes que têm sugestão de compra no mês vigente** (pedido sugerido), do maior valor para o menor.\n\n- **Situação**: *não comprou* (nada no mês ainda), *abaixo do ritmo* (comprou menos do que a média dele proporcional ao quanto o mês já andou) ou *no ritmo*.\n- **Média mensal**: últimos 3 meses fechados, com mais peso no mais recente. **Falta para a média** = média − o que já comprou no mês.\n- **Sugestão do mês**: valor dos produtos que ele costuma comprar e ainda não comprou o suficiente neste mês.\n- Filtre por situação e por vendedor. **Clique no cliente** para ver os produtos sugeridos (e os novos para aumentar o mix).\n- **Por vendedor**: quantos clientes com sugestão cada um tem e quantos ainda não compraram no mês."
+  },
+  {
+   "id": "maiores",
+   "titulo": "Maiores",
+   "tela": "maiores",
+   "texto": "Rankings do período: **maiores clientes, produtos, fabricantes, vendedores, categorias, bairros e pedidos**, com participação e comparação com o período anterior. Mostra também a concentração (quanto os 10 maiores representam) e quem mais subiu ou caiu.\n\nNo ranking de **Clientes**, as colunas **Mix comprado**, **% do mix** e **Não comprou** mostram quantos produtos diferentes cada cliente levou. **Clique no nome do cliente** para abrir a janela com o que ele **comprou** e o que **não comprou** (primeiro o que ele comprava e parou, depois o que mais clientes compram, com estoque). Em \"Comparar com\" dá para mudar a lista de referência. O **?** ao lado do título da tela explica como usar."
+  },
+  {
+   "id": "bi",
+   "titulo": "Apresentação (BI)",
+   "tela": "bi",
+   "texto": "Modo de tela cheia para **reunião**: slides com os números da equipe, um por vez. Use as setas do teclado (ou os pontinhos embaixo) para passar, **F** para tela cheia, e o botão Sair para voltar."
+  },
+  {
+   "id": "clientes",
+   "titulo": "Clientes",
+   "tela": "clientes",
+   "texto": "Todos os clientes da carteira com situação (positivado, sem compra, parado, inativo, nunca), última compra, média mensal, curva e títulos vencidos.\n\n- Os quadros do topo filtram a lista (clique neles).\n- Filtre por vendedor e busque por nome, bairro ou código."
+  },
+  {
+   "id": "oportunidades",
+   "titulo": "Oportunidades",
+   "tela": "oportunidades",
+   "texto": "Para cada cliente, os produtos que **clientes parecidos compram e ele não compra**, e os clientes com **recompra atrasada**. Bom para montar o roteiro de venda do vendedor. Filtre por vendedor."
+  },
+  {
+   "id": "visitas",
+   "titulo": "Visitas",
+   "tela": "visitas",
+   "texto": "As visitas da agenda (ClientesVisitas) e as pré-vendas: quem foi visitado, se virou pedido, motivo de não compra e se a visita estava **dentro ou fora da rota** do dia. A lista mostra todos os vendedores; quem não teve atividade fica no fim."
+  },
+  {
+   "id": "mapa",
+   "titulo": "Mapa",
+   "tela": "mapa",
+   "texto": "Os clientes da carteira no mapa de ruas (ou satélite), coloridos pela situação. Passe o mouse num ponto para ver **há quantos dias comprou** (ou se nunca comprou); clique para ver tudo do cliente.\n\n- **Região**: todas, só **Manaus (capital)**, só o **interior** ou uma cidade. O mapa se ajusta sozinho para mostrar a região inteira.\n- **Onde atuo (cidades)**: um círculo por cidade, maior onde há mais clientes. Clique para ver os números e abrir os clientes de lá.\n- Embaixo, a tabela **clientes por cidade** mostra todas as cidades da carteira, inclusive os clientes **sem localização** (esses precisam ter a geolocalização cadastrada para aparecer no mapa)."
+  },
+  {
+   "id": "gps",
+   "titulo": "Rota e GPS",
+   "tela": "gps",
+   "texto": "O trajeto do vendedor no dia: **ponto A** (endereço do cliente) e **ponto B** (onde o pedido foi feito), com a distância e se foi **no ponto** ou **fora do ponto** (raio das Configurações). Depende de o celular gravar latitude e longitude na pré-venda."
+  },
+  {
+   "id": "margem",
+   "titulo": "Margem e desconto",
+   "tela": "margem",
+   "texto": "Margem e desconto por vendedor, fabricante, produto, cliente e pedido, com itens vendidos abaixo do preço mínimo e pedidos com margem abaixo da mínima. Custo = CustoComer gravado no item do pedido."
+  },
+  {
+   "id": "volume",
+   "titulo": "Volume e ruptura",
+   "tela": "volume",
+   "texto": "- **Volume**: quantos volumes (caixas/fardos) foram vendidos, pelo Fator_HL do produto, por vendedor e produto.\n- **Ruptura**: o que foi pedido na pré-venda e não entrou no pedido, por produto, vendedor e cliente, com o valor perdido.\n- **Corte**: itens conferidos com quantidade menor que a vendida."
+  },
+  {
+   "id": "campanhas",
+   "titulo": "Campanhas",
+   "tela": "campanhas",
+   "texto": "Crie uma campanha (período, produtos ou fabricantes, meta de valor, de volume e de clientes positivados) e acompanhe o resultado por vendedor e por produto. O vendedor vê as campanhas dele."
+  },
+  {
+   "id": "acoes",
+   "titulo": "Plano de ação",
+   "tela": "acoes",
+   "texto": "Combinados com o vendedor: o que fazer, até quando e o indicador (positivar clientes, vender um produto, etc.). O painel acompanha o progresso sozinho pelos números do ATIVO."
+  },
+  {
+   "id": "metas",
+   "titulo": "Metas",
+   "tela": "metas",
+   "texto": "Duas abas: **Definir metas** e **Acompanhar metas**. Em cima, o **Mês (ciclo)**: \"Este mês\", \"Próximo ciclo\" ou qualquer mês.\n\nPara montar o ciclo, três jeitos (depois confira e clique em **Salvar metas**):\n- **Repetir as metas do mês anterior**: copia tudo igual (faturamento, volume, fabricantes, produtos e as outras).\n- **Subir ou baixar todas em X%**: aplica o mesmo percentual em faturamento, volume, fabricantes e produtos (positivação, mix e margem ficam).\n- **Sugestão automática**: calcula a meta de cada vendedor pelo histórico. Escolha de onde partir (média dos últimos 3 meses, último mês projetado, mesmo mês do ano passado, o maior entre média e ano passado, ou a meta anterior), o **crescimento %** e, se quiser, o ajuste **pelo desempenho** (quem bateu a meta ganha um extra; quem ficou abaixo de 80% não tem aumento). Também gera a meta de **volume** e dos **fabricantes** que cada um mais vende. Dá para mudar o valor de qualquer vendedor antes de usar.\n\nPor vendedor dá para digitar: faturamento (R$), **volume** (caixas/fardos pelo Fator HL), metas por **fabricante**, por **produto** (quantidade e/ou R$) e as outras (positivação, mix, clientes novos, margem).\n\n**Acompanhar metas** tem três visões:\n- **Painel por vendedor**: um cartão por vendedor com faturamento e volume (meta, realizado, projeção, situação) e quantos fabricantes e produtos estão no ritmo. Clique no cartão para ver todos os **objetivos por fabricante** e **por produto** dele.\n- **Painel por fabricante**: um cartão por fabricante com a meta da equipe e quantos vendedores estão no ritmo. Clique para ver cada vendedor naquele fabricante.\n- **Tabela completa**: tudo numa tabela, com a setinha para abrir o detalhe.\nA marquinha na barra mostra onde deveria estar hoje.\n\nNa tela Definir metas, o botão **Copiar esta meta para outros vendedores** leva a meta do vendedor escolhido (faturamento, volume, fabricantes, produtos e/ou as outras) para os vendedores que você marcar."
+  },
+  {
+   "id": "inadimplencia",
+   "titulo": "Inadimplência",
+   "tela": "inadimplencia",
+   "texto": "Títulos vencidos dos clientes da carteira, por **idade do atraso** (1-30, 31-60, 61-90, 90+ dias), por vendedor e por cliente.\n\n- **Vendido para quem deve**: vendas do período para clientes com título vencido há mais de 30 dias.\n- Use para cobrar o vendedor pela qualidade da venda, não só pelo volume."
+  },
+  {
+   "id": "estoque",
+   "titulo": "Estoque e giro",
+   "tela": "estoque",
+   "texto": "Para cada produto: estoque, venda por dia (últimos 60 dias) e **para quantos dias dá**.\n\n- Quadros do topo: **em falta**, **vai faltar** (menos de 7 dias), **parados** (sem venda em 60 dias) e **excesso** (mais de 90 dias). Clique para filtrar.\n- Bom para decidir o que o vendedor deve empurrar e o que pedir ao comprador."
+  },
+  {
+   "id": "canais",
+   "titulo": "Canais de clientes",
+   "tela": "canais",
+   "texto": "Venda, positivação, ticket, mix e margem por **tipo de PDV** (supermercado, padaria, bar...) ou por **categoria do cliente**. A matriz mostra a positivação de cada vendedor em cada canal."
+  },
+  {
+   "id": "semanal",
+   "titulo": "Evolução semanal",
+   "tela": "semanal",
+   "texto": "Mapa de calor com o faturado de cada vendedor nas últimas 12 semanas, a tendência e em que parte do mês cada um vende (quem deixa tudo para o fim do mês)."
+  },
+  {
+   "id": "horario",
+   "titulo": "Horário de trabalho",
+   "tela": "horario",
+   "texto": "Primeira e última pré-venda do dia de cada vendedor, horas em campo, atendimentos por dia e por hora. Depende de o celular gravar a hora da pré-venda."
+  },
+  {
+   "id": "whatsapp",
+   "titulo": "Aviso pelo WhatsApp",
+   "tela": "config",
+   "texto": "Em Configurações → **Aviso pelo WhatsApp**: cadastre as pessoas (nome, telefone com DDI e DDD e a chave do CallMeBot), o horário do resumo e, se quiser, o horário do alerta do meio do dia.\n\n- Cada pessoa ativa uma vez: no site callmebot.com tem o número do robô; mande para ele \"I allow callmebot to send me messages\" e ele responde com a chave.\n- Na tela **Resumo do dia**, o botão **Abrir no WhatsApp** manda o resumo pelo seu próprio WhatsApp, sem cadastro nenhum."
+  },
+  {
+   "id": "config",
+   "titulo": "Configurações",
+   "tela": "config",
+   "texto": "Só o gerente mexe aqui.\n\n- **Bancos de dados (conexões)**: inclua mais de uma base do ATIVO. Com duas ou mais, aparece o filtro **Base** no cabeçalho.\n- **Conectar ao banco**: servidor, banco, usuário e senha do SQL Server (a senha fica guardada criptografada).\n- **O que entra nos relatórios**: tipos de produto e tipos de operação (venda, bonificação, devolução), e o raio do GPS.\n- **Vendedores na lista**: tire quem saiu da empresa (botão **Tirar da lista**). Some do painel, das metas e dos rankings em todas as bases (reconhecido pelo CPF); as vendas que ele fez continuam no total. Dá para voltar a qualquer hora. Também tem o botão na tela do vendedor.\n- **Margem de contribuição**: margem mínima, juros ao mês do prazo, frete e se o ICMS-F entra.\n- **Aviso por e-mail** e **Aviso pelo WhatsApp**: resumo diário no horário escolhido.\n- **Usuários e acesso pela rede**: logins de supervisor e vendedor para abrir o painel de outro computador ou do celular.\n- **Assistente**: chave da inteligência artificial que responde dúvidas."
+  },
+  {
+   "id": "acesso",
+   "titulo": "Acesso pelo celular e perfis",
+   "tela": "config",
+   "texto": "- **Gerente**: vê tudo (no próprio computador do painel entra sem senha).\n- **Supervisor**: vê só a equipe dele.\n- **Vendedor**: vê só o painel dele, os clientes da carteira dele e as campanhas.\n\nFora do escritório, use o **Tailscale** no computador do painel e no celular: abre o painel com segurança sem expor o computador na internet."
+  },
+  {
+   "id": "imprimir",
+   "titulo": "Imprimir e Excel",
+   "tela": "painel",
+   "texto": "- **Imprimir / PDF** (menu): imprime a tela atual; escolha \"Salvar como PDF\" para mandar por WhatsApp ou e-mail.\n- **Excel** (em cada tabela): baixa a tabela como está na tela, com os filtros aplicados."
+  }
+ ]
+}

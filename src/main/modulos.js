@@ -11,4 +11,5 @@ export const FABRICAS = {
   'analise-credito': () => require('../modulos/analise-credito/main/modulo.js'),
   'custo-producao': () => require('../modulos/custo-producao/main/modulo.js'),
   cobranca: () => require('../modulos/cobranca/main/modulo.js'),
+  'painel-supervisor': () => require('../modulos/painel-supervisor/main/modulo.js'),
 };
