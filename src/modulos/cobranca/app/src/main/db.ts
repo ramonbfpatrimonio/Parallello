@@ -175,6 +175,17 @@ CREATE TABLE dbo.Cob_Usuarios (
   CONSTRAINT UX_CobUsu_Nome UNIQUE (Nome)
 );
 
+-- chave unificada de cada cliente do ERP (mesmo CPF/CNPJ em bases diferentes = um cliente só),
+-- calculada de tempos em tempos para as consultas não refazerem a unificação toda vez (ver erp.ts)
+IF OBJECT_ID('dbo.Cob_CacheChaves') IS NULL
+CREATE TABLE dbo.Cob_CacheChaves (
+  Ordem INT NOT NULL,
+  CodigoErp NVARCHAR(30) NOT NULL,
+  Chave NVARCHAR(100) NOT NULL,
+  NomeChave NVARCHAR(200) NULL,
+  CONSTRAINT PK_Cob_CacheChaves PRIMARY KEY (Ordem, CodigoErp)
+);
+
 IF OBJECT_ID('dbo.Cob_Config') IS NULL
 CREATE TABLE dbo.Cob_Config (
   Grupo VARCHAR(20) NOT NULL,

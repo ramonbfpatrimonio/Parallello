@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { ConfigBanco, ConfigEmail, ConfigWhatsApp, EstadoInicial, Filtro, NovoAcordo, SegredosIntegracao, TipoDetalhe, ConfigAutomacao, ChaveModelo, CanalOptOut, ConfigPix, ConfigPortal, ClientePainel, ConfigBiro, LayoutBiro, EnderecoDevedor, ConfigNegativacao, ConfigVendedores, ConfigTelefonia, ConfigAlertas, ConfigLgpd, RegistroOcorrencia, DadosEmpresa, TextoPronto } from '../shared/types';
 import { noParallello, conexoesParallello, conexaoParallelloEscolhida, escolherConexaoParallello, MSG_CONEXAO_PARALLELLO, lerConfigBanco, salvarConfigBanco, dadosBancoSemSenha, incluirBaseExtra, removerBaseExtra, renomearBase, definirPrincipalNaCarteira, lerBasesExtras, ehInstanciaLocal, instanciaDeRede } from './config';
-import { basesErp, limparCacheBases, siglasDocumentos, testarBase, tiposDocumento } from './erp';
+import { atualizarChavesClientes, basesErp, limparCacheBases, siglasDocumentos, testarBase, tiposDocumento } from './erp';
 import { conectado, conectar, consultar, criarTabelas, executar, testarConexao } from './db';
 import { avisarUsuario, emitir } from './eventos';
 import * as usu from './services/usuarios';
@@ -73,6 +73,7 @@ import * as cad from './services/cadastros';
 import { lerDadosEmpresa, marcaEmpresa, salvarDadosEmpresa } from './services/dadosEmpresa';
 import { souResponsavel } from './services/lider';
 import * as lic from './services/licenca';
+import { aquecerMemo, canalGrava, canalGuardado, definirAquecimento, esquecerMemo, memo } from './memo';
 import * as rot from './services/roteiros';
 import * as transc from './services/transcricao';
 import * as notas from './services/notas';
@@ -108,7 +109,16 @@ export async function executarCanal(nome: string, args: unknown[]): Promise<Resp
       if (ss?.senhaPadrao && !/^(auth:|app:|empresa:dados|lic:estado|cfg:)/.test(nome)) throw new Error('Troque a senha padrão do SUPERVISOR antes de usar o sistema (nome no topo → Trocar senha).');
       await perm.conferirCanal(nome, ss?.nome, ss?.perfil); if (ss) await lic.conferirCanalLicenca(nome);
     }
-    const dados = await fn(...args);
+    const inicio = Date.now();
+    // telas de consulta: a mesma resposta por 30 s para o mesmo usuário (ver memo.ts)
+    const ss0 = usu.sessaoAtual();
+    const dados = canalGuardado(nome) && ss0
+      ? await memo(`canal|${nome}|${ss0.nome}|${JSON.stringify(args)}`, 30_000, () => Promise.resolve(fn(...args)))
+      : await fn(...args);
+    const ms = Date.now() - inicio;
+    if (ms > 2000) console.log(`[lento] ${nome}: ${(ms / 1000).toFixed(1)} s`);   // aparece no log (logs\servidor-AAAAMMDD.log)
+    if (canalGrava(nome)) esquecerMemo();   // gravou: a próxima leitura vem fresca do banco
+    if (nome === 'auth:login') aquecerMemo();   // entrou: já lê a carteira enquanto a tela abre
     if (auditarEsta) {
       // login que não entrou também é registrado como falha
       const falhou = nome.startsWith('auth:') && dados && typeof dados === 'object' && (dados as { ok?: boolean }).ok === false;
@@ -142,6 +152,7 @@ export const versaoSistema = () => VERSAO;
 
 let erroConexao = '';
 
+let timerChaves: ReturnType<typeof setInterval> | null = null;
 export async function tentarConectar(): Promise<boolean> {
   const c = lerConfigBanco();
   if (!c) { erroConexao = ''; return false; }
@@ -150,6 +161,11 @@ export async function tentarConectar(): Promise<boolean> {
     await conectar(c);
     await criarTabelas();
     erroConexao = '';
+    // carteira e histórico já em memória: a primeira abertura da supervisão não espera o ERP
+    definirAquecimento(() => Promise.all([painel.lerTitulos(), painel.lerHistErp(), painel.lerHistLocal()]));
+    // chaves dos clientes: o computador das automações recalcula a cada 10 minutos (vale por 20)
+    if (!timerChaves) timerChaves = setInterval(() => { void souResponsavel().then((sou) => { if (sou && conectado()) void atualizarChavesClientes(); }); }, 10 * 60_000);
+    aquecerMemo();
     carga.iniciarAgendadorCarga();
     carga.iniciarVigiaErp();
     lic.iniciarRenovacao(VERSAO);
@@ -299,6 +315,8 @@ async function exigirPermissaoBanco(): Promise<void> {
 }
 
 canal('banco:dados', () => dadosBancoSemSenha());
+/** Botão Atualizar das telas: esquece o que estava guardado e lê de novo do banco. */
+canal('app:esquecer', () => { esquecerMemo(); return true; });
 /** Dentro do Parallello: as conexões dele e qual é a base principal (null = Cobrança avulsa). */
 canal('banco:parallello', () => {
   if (!noParallello()) return null;

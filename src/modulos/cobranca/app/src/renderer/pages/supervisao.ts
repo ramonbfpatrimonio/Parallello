@@ -358,9 +358,23 @@ interface Alerta { nivel: 'alto' | 'medio'; texto: string; acao: string; fn: () 
 
 // ---------- carga e desenho ----------
 async function carregar(silencioso = false): Promise<void> {
-  // Tudo de uma vez (antes eram 6 juntas e mais 12 uma depois da outra: a supervisão demorava para abrir)
-  const [p, ag, dm, ng, apr, ritmo, naoAtendL, cargaErp, compSemBaixaN, compConfirmarN, compAprovarN, compPend, retPend, opsSemBaixaL, altOpL, cob, tercAtivosL] = await Promise.all([
-    silencioso ? chamar<PainelSupervisao>('sup:painel').catch(() => null) : comEspera(() => chamar<PainelSupervisao>('sup:painel'), 'Atualizando a supervisão...'),
+  // Primeiro o painel da supervisão; as outras consultas vão juntas e, se demorarem,
+  // a tela aparece antes e é completada quando elas chegam (antes ficava tudo esperando a mais lenta).
+  const pPainel = silencioso ? chamar<PainelSupervisao>('sup:painel').catch(() => null) : comEspera(() => chamar<PainelSupervisao>('sup:painel'), 'Atualizando a supervisão...');
+  const pResto = carregarResto();
+  const p = await pPainel;
+  if (!p) return;
+  const rapido = await Promise.race([pResto, new Promise<null>((ok) => setTimeout(() => ok(null), 400))]);
+  desenharSupervisao(p, rapido ?? RESTO_VAZIO, silencioso);
+  if (!rapido) {
+    const resto = await pResto;
+    if (elConteudo?.isConnected) desenharSupervisao(p, resto, true);
+  }
+}
+
+/** As consultas da supervisão além do painel (alertas, agenda, pendências...). */
+function carregarResto() {
+  return Promise.all([
     chamar<PainelAgendamentos>('agenda:painel', hojeBR(), hojeBR()).catch(() => null),
     chamar<DesempenhoMes>('sup:desempenho').catch(() => null),
     chamar<{ baixar: number; prontos: number }>('neg:pendencias').catch(() => null),
@@ -384,6 +398,13 @@ async function carregar(silencioso = false): Promise<void> {
     // clientes com assessoria/jurídico com tudo baixado no ERP
     chamar<LinhaTerceirizacao[]>('terc:listar', false).catch(() => null),
   ]);
+}
+type RestoSup = Awaited<ReturnType<typeof carregarResto>>;
+// enquanto as outras consultas não chegam: tudo vazio (os quadros delas aparecem depois)
+const RESTO_VAZIO = [null, null, null, 0, null, null, null, 0, 0, 0, null, null, null, null, null, null] as unknown as RestoSup;
+
+function desenharSupervisao(p: PainelSupervisao, resto: RestoSup, silencioso: boolean): void {
+  const [ag, dm, ng, apr, ritmo, naoAtendL, cargaErp, compSemBaixaN, compConfirmarN, compAprovarN, compPend, retPend, opsSemBaixaL, altOpL, cob, tercAtivosL] = resto;
   const naoAtend = naoAtendL ?? [];
   const compSemBaixa = compSemBaixaN ?? 0;
   const compConfirmar = compConfirmarN ?? 0;
@@ -394,10 +415,10 @@ async function carregar(silencioso = false): Promise<void> {
   const quitEsc = quitadosNoEscritorio(tercAtivos);
   const tercDif = tercAtivos.filter((x) => x.conferencia === 'DIFERENCA');
   const tercParado = tercAtivos.filter((x) => x.semResultadoVencido);
-  if (!p) return;
   const k = p.kpis;
   const t = p.tarefas;
-  const recarregar = () => void carregar();
+  // Atualizar: esquece o que o servidor guardou e lê tudo de novo do banco
+  const recarregar = () => void chamar('app:esquecer').catch(() => undefined).then(() => carregar());
 
   // selo do menu "Agendamentos"
   const atrasados = ag?.atrasadosTotal ?? 0;

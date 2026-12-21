@@ -27,6 +27,7 @@ import { lerConfiguracao, metaLigacoes } from './configuracoes';
 import { EXPR_RECEBIDO, basesErp, sqlClientes, sqlDocsAbertos, sqlReceber, sqlRecebidas } from '../erp';
 import { situacoesAtivas } from './cadastros';
 import { empresasPermitidas, exigirSessao } from './usuarios';
+import { memo } from '../memo';
 
 async function sqlTitulos(): Promise<string> {
   return `
@@ -57,6 +58,11 @@ function paraLinhaCR(r: RowCR): LinhaCR {
 }
 
 export async function lerTitulos(where = '', params?: Record<string, unknown>): Promise<LinhaCR[]> {
+  // a carteira inteira é lida uma vez e vale por 60 segundos (várias telas pedem ao mesmo tempo)
+  if (!where) return memo('titulos', 60_000, () => lerTitulosDoBanco('', params));
+  return lerTitulosDoBanco(where, params);
+}
+async function lerTitulosDoBanco(where: string, params?: Record<string, unknown>): Promise<LinhaCR[]> {
   const [r, vend] = await Promise.all([
     consultar<RowCR>(`${await sqlTitulos()} ${where} ORDER BY V.[Nome_Fanta] ASC, V.[Codigo], V.[DataVen] ASC, V.[Ordem]`, params),
     mapaVendedores(),
@@ -74,7 +80,10 @@ export async function lerTitulos(where = '', params?: Record<string, unknown>): 
  * Último registro de cobrança de cada cliente, lido do histórico do próprio
  * sistema (dbo.Cob_Historico). A tabela HistoricoCobrancas do ERP não é mais usada.
  */
-export async function lerHistErp(): Promise<Map<string, HistErpCliente>> {
+export function lerHistErp(): Promise<Map<string, HistErpCliente>> {
+  return memo('histErp', 30_000, lerHistErpDoBanco);
+}
+async function lerHistErpDoBanco(): Promise<Map<string, HistErpCliente>> {
   const r = await consultar<{ CodCliente: string; DataHora: Date | null; DataPrevista: Date | null; Usuario: string; Situacao: string }>(`
     SELECT CodCliente, DataHora, DataPrevista, Usuario, Situacao FROM (
       SELECT H.CodCliente, H.DataHora, H.DataPrevista, H.Usuario, H.Situacao,
@@ -224,7 +233,10 @@ async function docsEmAberto(docs: string[], abertos: string): Promise<Set<string
   return saida;
 }
 
-async function indicadoresBanco(usuario?: string) {
+function indicadoresBanco(usuario?: string) {
+  return memo(`indicadores:${usuario ?? ''}`, 60_000, () => indicadoresBancoDoBanco(usuario));
+}
+async function indicadoresBancoDoBanco(usuario?: string) {
   const [recebidas, abertos] = await Promise.all([sqlRecebidas(), sqlDocsAbertos()]);
   const [rec, prazo, cobrado, lig, hoje] = await Promise.all([
     consultar<{ TotalGeral: number; TotalMes: number; MesAnt: number }>(`
@@ -304,7 +316,10 @@ export function montarKpis(c: ContagensPainel, b: Awaited<ReturnType<typeof indi
 }
 
 /** Recebimentos e prazo médio separados por empresa (coluna Base das recebidas). */
-async function indicadoresPorBase(): Promise<Map<string, { recebidoGeral: number; recebidoMes: number; recebidoMesAnt: number; prazoMedio: number; cobradoGeral: number; cobradoMes: number; recebidoHoje: number; recebidoHojeQtd: number }>> {
+function indicadoresPorBase(): ReturnType<typeof indicadoresPorBaseDoBanco> {
+  return memo('indicadoresPorBase', 60_000, indicadoresPorBaseDoBanco);
+}
+async function indicadoresPorBaseDoBanco(): Promise<Map<string, { recebidoGeral: number; recebidoMes: number; recebidoMesAnt: number; prazoMedio: number; cobradoGeral: number; cobradoMes: number; recebidoHoje: number; recebidoHojeQtd: number }>> {
   const [recebidas, abertos] = await Promise.all([sqlRecebidas(), sqlDocsAbertos()]);
   const [rec, prazo, cobrado] = await Promise.all([
     consultar<{ Base: string; TotalGeral: number; TotalMes: number; Hoje: number; HojeQtd: number; MesAnt: number }>(`

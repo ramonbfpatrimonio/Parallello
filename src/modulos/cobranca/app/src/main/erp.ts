@@ -50,6 +50,7 @@ export async function basesErp(): Promise<BaseErp[]> {
 
 export function limparCacheBases(): void {
   cache = null;
+  estadoChaves = null;   // bases mudaram: o cache das chaves é conferido de novo
 }
 
 export function temVariasBases(): boolean {
@@ -117,6 +118,28 @@ export function fonteErp(banco: string, t: TabelaErp): string {
  */
 export async function sqlClientes(): Promise<string> {
   const bases = await basesErp();
+  // chaves já calculadas (Cob_CacheChaves): sem a unificação pesada (FIRST_VALUE sobre todos os clientes).
+  // Cliente novo que ainda não está no cache fica com a chave própria até a próxima atualização (minutos).
+  if (await chavesProntas(bases)) {
+    const partes = bases.map((b) => `
+      SELECT ${b.ordem} AS Ordem, ${lit(b.prefixo)} AS Prefixo, ${col8(cod('CL.[Codigo]'))} AS CodigoErp,
+             ${col8(b.prefixo ? `${lit(b.prefixo + '-')} + ${cod('CL.[Codigo]')}` : cod('CL.[Codigo]'))} AS Propria,
+             ${col8('CAST(CL.[Nome_Fanta] AS NVARCHAR(200))')} AS Nome_Fanta, ${col8('CAST(CL.[NroInsc] AS NVARCHAR(40))')} AS NroInsc,
+             ${col8('CAST(CL.[Tel] AS NVARCHAR(60))')} AS Tel, ${col8('CAST(CL.[email] AS NVARCHAR(300))')} AS email
+      FROM ${fonteErp(b.banco, 'Clientes')} AS CL`);
+    return `(
+    SELECT U.Ordem, U.Prefixo, U.CodigoErp, U.Nome_Fanta, U.NroInsc, U.Tel, U.email,
+           ISNULL(CK.Chave, U.Propria) AS Chave, ISNULL(CK.NomeChave, U.Nome_Fanta) AS NomeChave
+    FROM (${partes.join('\n      UNION ALL')}
+    ) AS U
+    LEFT JOIN dbo.Cob_CacheChaves AS CK ON CK.Ordem = U.Ordem AND CK.CodigoErp = U.CodigoErp
+  )`;
+  }
+  return sqlClientesCompleto(bases);
+}
+
+/** A unificação completa dos clientes (consulta pesada): usada para montar o cache e enquanto ele não existe. */
+function sqlClientesCompleto(bases: BaseErp[]): string {
   const partes = bases.map((b) => `
       SELECT ${b.ordem} AS Ordem, ${lit(b.prefixo)} AS Prefixo, ${col8(cod('CL.[Codigo]'))} AS CodigoErp,
              ${col8(b.prefixo ? `${lit(b.prefixo + '-')} + ${cod('CL.[Codigo]')}` : cod('CL.[Codigo]'))} AS Propria,
@@ -376,4 +399,60 @@ export async function tiposDocumento(): Promise<{ sigla: string; descricao: stri
   }
   const num = (c: string) => (/^\d+$/.test(c) ? Number(c) : Number.MAX_SAFE_INTEGER);
   return [...vistos].map(([sigla, v]) => ({ sigla, ...v })).sort((a, b) => num(a.codigo) - num(b.codigo) || a.sigla.localeCompare(b.sigla));
+}
+
+
+// ============================================================
+// CACHE DAS CHAVES DOS CLIENTES (dbo.Cob_CacheChaves)
+// A unificação dos clientes entre as bases (mesmo CPF/CNPJ = um cliente só) era refeita em TODA consulta
+// da carteira. Agora é calculada a cada poucos minutos e guardada; as consultas só juntam com ela.
+// Vale só se foi atualizada há pouco e com as mesmas bases; senão as consultas usam a forma completa.
+// ============================================================
+const CHAVE_CACHE = 'Chaves dos clientes: atualizado em';
+const VALIDADE_CHAVES_MIN = 20;
+let estadoChaves: { em: number; pronto: boolean } | null = null;
+let atualizandoChaves: Promise<void> | null = null;
+
+const assinaturaBases = (bases: BaseErp[]) => bases.map((b) => `${b.ordem}:${b.banco}:${b.prefixo}`).join(';');
+
+async function chavesProntas(bases: BaseErp[]): Promise<boolean> {
+  if (estadoChaves && Date.now() - estadoChaves.em < 60_000) return estadoChaves.pronto;
+  let pronto = false;
+  try {
+    const r = await consultar<{ Valor: string }>("SELECT Valor FROM dbo.Cob_Config WHERE Grupo = 'SISTEMA' AND Chave = @k", { k: CHAVE_CACHE });
+    const [quando, assinatura] = String(r[0]?.Valor ?? '').split('|');
+    const t = Date.parse(quando ?? '');
+    pronto = !!t && Date.now() - t < VALIDADE_CHAVES_MIN * 60_000 && assinatura === assinaturaBases(bases);
+  } catch { pronto = false; }
+  estadoChaves = { em: Date.now(), pronto };
+  if (!pronto) void atualizarChavesClientes();   // monta em segundo plano; enquanto isso, a forma completa
+  return pronto;
+}
+
+/** Recalcula o cache (um computador por vez: trava no banco). */
+export function atualizarChavesClientes(): Promise<void> {
+  if (atualizandoChaves) return atualizandoChaves;
+  atualizandoChaves = (async () => {
+    const bases = await basesErp();
+    if (!bases.length) return;
+    const completo = sqlClientesCompleto(bases);
+    const valor = `${new Date().toISOString()}|${assinaturaBases(bases)}`;
+    await consultar(`
+      SET XACT_ABORT ON;
+      BEGIN TRAN;
+      DECLARE @r INT;
+      EXEC @r = sp_getapplock @Resource = 'Cob_CacheChaves', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+      IF @r >= 0
+      BEGIN
+        DELETE FROM dbo.Cob_CacheChaves;
+        INSERT INTO dbo.Cob_CacheChaves (Ordem, CodigoErp, Chave, NomeChave)
+          SELECT X.Ordem, X.CodigoErp, MAX(X.Chave), MAX(X.NomeChave) FROM ${completo} AS X
+          WHERE X.CodigoErp IS NOT NULL GROUP BY X.Ordem, X.CodigoErp;
+        UPDATE dbo.Cob_Config SET Valor = @v, AlteradoEm = GETDATE() WHERE Grupo = 'SISTEMA' AND Chave = @k;
+        IF @@ROWCOUNT = 0 INSERT INTO dbo.Cob_Config (Grupo, Chave, Valor, AlteradoEm, AlteradoPor) VALUES ('SISTEMA', @k, @v, GETDATE(), 'SISTEMA');
+      END
+      COMMIT;`, { k: CHAVE_CACHE, v: valor });
+    estadoChaves = null;
+  })().catch((e) => { console.error('[chaves dos clientes]', (e as Error).message); }).finally(() => { atualizandoChaves = null; });
+  return atualizandoChaves;
 }
