@@ -170,7 +170,9 @@ async function conexoesDoParallello(ctx) {
 /** Muda quando alguma conexão do Parallello muda (o servidor do sistema é religado com a nova). */
 async function assinaturaConexoes(ctx) {
   const l = await ctx.conexoes.listar().catch(() => []);
-  return JSON.stringify(l.map((p) => [p.id, p.nome, p.servidor, p.instancia, p.porta, p.banco, p.usuario, p.autenticacao, p.criptografar, p.atualizadoEm]));
+  const senhas = await Promise.all(l.map((p) => ctx.conexoes.senha(p.id).catch(() => '')));
+  // só o que muda a conexão (a sincronização com a nuvem regrava a data de alteração sem mudar nada)
+  return JSON.stringify(l.map((p, i) => [p.id, p.nome, p.servidor, p.instancia, p.porta, p.banco, p.usuario, p.autenticacao, !!p.criptografar, senhas[i].length]));
 }
 
 module.exports = { criarServidorLocal, aproveitarDoPrograma, noBuild, conexoesDoParallello, assinaturaConexoes };

@@ -59,7 +59,13 @@ function paraLinhaCR(r: RowCR): LinhaCR {
 
 export async function lerTitulos(where = '', params?: Record<string, unknown>): Promise<LinhaCR[]> {
   // a carteira inteira é lida uma vez e vale por 60 segundos (várias telas pedem ao mesmo tempo)
-  if (!where) return memo('titulos', 60_000, () => lerTitulosDoBanco('', params));
+  if (!where) return memo('titulos', 60_000, async () => {
+    const t0 = Date.now();
+    const r = await lerTitulosDoBanco('', params);
+    const s = (Date.now() - t0) / 1000;
+    if (s > 2) console.log(`[tempo] carteira lida do ERP em ${s.toFixed(1)} s (${r.length} títulos)`);
+    return r;
+  });
   return lerTitulosDoBanco(where, params);
 }
 async function lerTitulosDoBanco(where: string, params?: Record<string, unknown>): Promise<LinhaCR[]> {

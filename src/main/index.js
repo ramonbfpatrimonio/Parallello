@@ -775,8 +775,10 @@ ipcMain.handle('parallello:pedirPainel', (evento) => {
 let timerPreaquecer = null;
 function preaquecerServidores(pub) {
   clearTimeout(timerPreaquecer);
-  timerPreaquecer = setTimeout(() => {
+  timerPreaquecer = setTimeout(async () => {
     if (!sessao?.logado()) return;
+    const temConexao = (await conexoesParaModulos.listar().catch(() => [])).length > 0;
+    if (!temConexao) return; // as conexões ainda não chegaram da nuvem: liga quando o sistema for aberto
     for (const m of CATALOGO) {
       if (!m.servidor || !pub.modulos?.includes(m.id) || !sessao.podeAbrir(m.id)) continue;
       const reg = iniciarModulo(m.id);

@@ -437,6 +437,7 @@ export function atualizarChavesClientes(): Promise<void> {
     if (!bases.length) return;
     const completo = sqlClientesCompleto(bases);
     const valor = `${new Date().toISOString()}|${assinaturaBases(bases)}`;
+    const t0 = Date.now();
     await consultar(`
       SET XACT_ABORT ON;
       BEGIN TRAN;
@@ -452,6 +453,7 @@ export function atualizarChavesClientes(): Promise<void> {
         IF @@ROWCOUNT = 0 INSERT INTO dbo.Cob_Config (Grupo, Chave, Valor, AlteradoEm, AlteradoPor) VALUES ('SISTEMA', @k, @v, GETDATE(), 'SISTEMA');
       END
       COMMIT;`, { k: CHAVE_CACHE, v: valor });
+    console.log(`[tempo] chaves dos clientes recalculadas em ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     estadoChaves = null;
   })().catch((e) => { console.error('[chaves dos clientes]', (e as Error).message); }).finally(() => { atualizandoChaves = null; });
   return atualizandoChaves;
