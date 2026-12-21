@@ -7,7 +7,6 @@ import { erro, h, limpar, registrarSiglas, registrarTipos, toast } from './ui.js
 import './comoFunciona.js';
 import { aplicarTemaDoUsuario } from './temas.js';
 import { iniciarInatividade, parar as pararInatividade } from './inatividade.js';
-import { iniciarFaixaLicenca, pararFaixaLicenca } from './dialogs/licenca.js';
 import { telaBanco } from './pages/banco.js';
 import { telaLogin, telaPrimeiroSupervisor, usuarioLembrado } from './pages/login.js';
 import { telaOperador } from './pages/operador.js';
@@ -20,7 +19,7 @@ export const estado: { sessao: UsuarioSessao | null; versao: string; empresa: { 
 /** Guarda o nome e o logo da empresa e atualiza o título da aba e o topo que estiver aberto. */
 export function definirEmpresa(emp: { nome: string; logo: string } | undefined): void {
   estado.empresa = { nome: emp?.nome ?? '', logo: emp?.logo ?? '' };
-  document.title = estado.empresa.nome ? `Cobrança · ${estado.empresa.nome}` : 'Cobrança';
+  document.title = 'Cobrança';
   for (const el of Array.from(document.querySelectorAll<HTMLElement>('.topo-marca'))) el.replaceWith(marcaTopo(el.dataset.sub ?? ''));
 }
 
@@ -119,7 +118,6 @@ export function entrar(s: UsuarioSessao, login = false): void {
   marcarLogin(true);
   void aplicarTemaDoUsuario(s.nome);
   void carregarSiglas();
-  iniciarFaixaLicenca(!!s.ehSupervisor);
   void iniciarInatividade(async () => { await sair(); toast('Você saiu sozinho porque o sistema ficou parado. Entre de novo.', 'info', 15000); });
   // AMBOS escolhe a tela a cada login, menos na janela nova aberta para uma tela específica
   if (login && s.perfil === 'AMBOS' && !janelaComDestino()) return escolherTela(s);
@@ -137,7 +135,6 @@ function escolherTela(s: UsuarioSessao): void {
   const ir = (tela: 'operador' | 'supervisao') => void (tela === 'supervisao' ? telaSupervisao() : telaOperador());
   limpar(raiz()).appendChild(h('div', { class: 'tela-centro' },
     h('div', { class: 'painel-login escolha-tela' },
-      estado.empresa.logo ? h('img', { class: 'login-logo', src: estado.empresa.logo, alt: estado.empresa.nome }) : null,
       h('h1', null, `Olá, ${s.nome.split(' ')[0]}`),
       h('p', { class: 'sub' }, 'Você é operador e supervisor. Onde quer entrar agora?'),
       h('div', { class: 'escolha-opcoes' },
@@ -204,7 +201,6 @@ export function querNovaJanela(e: MouseEvent): boolean {
 export async function sair(): Promise<void> {
   marcarLogin(false);
   pararInatividade();
-  pararFaixaLicenca();
   await chamar('auth:sair');
   estado.sessao = null;
   void aplicarTemaDoUsuario(null);

@@ -769,6 +769,22 @@ ipcMain.handle('parallello:pedirPainel', (evento) => {
   return true;
 });
 
+// ---------------- sistemas com servidor próprio (Cobrança, Painel de Supervisão) ----------------
+// Logo depois de entrar, liga em segundo plano o servidor dos que estão na tela inicial da pessoa:
+// quando ela clicar no card, a tela abre na hora (sem esperar o servidor ligar e conectar no banco).
+let timerPreaquecer = null;
+function preaquecerServidores(pub) {
+  clearTimeout(timerPreaquecer);
+  timerPreaquecer = setTimeout(() => {
+    if (!sessao?.logado()) return;
+    for (const m of CATALOGO) {
+      if (!m.servidor || !pub.modulos?.includes(m.id) || !sessao.podeAbrir(m.id)) continue;
+      const reg = iniciarModulo(m.id);
+      reg.instancia?.endereco?.().catch((e) => console.warn(`[parallello] ${m.id} não ligou em segundo plano:`, e?.message ?? e));
+    }
+  }, 4000); // deixa a tela inicial carregar primeiro (e as conexões da nuvem sincronizarem)
+}
+
 // ---------------- ciclo de vida ----------------
 let encerrando = false;
 async function encerrarModulos() {
@@ -800,6 +816,7 @@ if (!app.requestSingleInstanceLock()) {
       catalogo: CATALOGO,
       aoMudar: (pub) => {
         if (!pub.logado) fecharTodas(); // saiu: fecha todos os sistemas
+        else preaquecerServidores(pub);
         avisarMudanca();
         avisarTelas('parallello:sessao-mudou', { ...pub, usuario: sessao.usuarioParaModulo() });
       },

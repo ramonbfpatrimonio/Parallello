@@ -703,3 +703,5 @@ button.pri:hover{background:#263443;border-color:#263443}
 .login-caixa .logo::before,.login-caixa .logo::after{content:'';position:absolute;top:22%;bottom:22%;width:16%;border-radius:2px;transform:skewX(-18deg)}
 .login-caixa .logo::before{left:30%;background:var(--petroleo)}
 .login-caixa .logo::after{left:54%;background:var(--ambar)}
+.aviso-cx{background:#FDF3DC;color:#5C4400;border-radius:10px;padding:12px 14px;font-size:13.5px}
+.pauta div{word-break:break-word}

@@ -8,7 +8,7 @@ let pool: sql.ConnectionPool | null = null;
 
 export type Params = Record<string, unknown>;
 
-export function montarConfig(c: ConfigBanco & { senha: string }, timeoutSeg = 15): sql.config {
+export function montarConfig(c: ConfigBanco & { senha: string; criptografar?: boolean }, timeoutSeg = 15): sql.config {
   // Aceita "SERVIDOR", "SERVIDOR\\INSTANCIA" e "SERVIDOR,1433"
   let server = c.instancia.trim();
   let instanceName: string | undefined;
@@ -34,7 +34,7 @@ export function montarConfig(c: ConfigBanco & { senha: string }, timeoutSeg = 15
     pool: { max: 10, min: 0, idleTimeoutMillis: 60000 },
     options: {
       instanceName,
-      encrypt: false,
+      encrypt: !!c.criptografar, // conexão do Parallello com "criptografar" marcado
       trustServerCertificate: true,
       useUTC: false, // datas do ERP são horário local
       enableArithAbort: true,
@@ -42,7 +42,7 @@ export function montarConfig(c: ConfigBanco & { senha: string }, timeoutSeg = 15
   };
 }
 
-export async function conectar(c: ConfigBanco & { senha: string }): Promise<void> {
+export async function conectar(c: ConfigBanco & { senha: string; criptografar?: boolean }): Promise<void> {
   await desconectar();
   const p = new sql.ConnectionPool(montarConfig(c));
   await p.connect();

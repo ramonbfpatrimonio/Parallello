@@ -12,6 +12,8 @@ import * as path from 'path';
 import type { ConfigBanco } from '../shared/types';
 
 interface ArquivoConfig {
+  /** Dentro do Parallello: qual conexão do Parallello é a base principal (id). */
+  conexaoParallello?: string;
   banco?: { instancia: string; banco: string; usuario: string; senhaCifrada?: string };
   /** Outras bases do ERP no mesmo servidor, lidas junto com a principal. */
   basesExtras?: { banco: string; prefixo: string; ativo?: boolean; nome?: string }[];
@@ -159,8 +161,45 @@ export function decifrarSegredo(guardado: string): string {
   try { return decifrar(guardado.slice(4)); } catch { return ''; }
 }
 
+// ---------- conexões do Parallello ----------
+// Dentro do Parallello a conexão com o banco NÃO é cadastrada aqui: vem das conexões do Parallello
+// (Ctrl+Shift+B na tela inicial > Conexão com o banco). O Parallello passa a lista ao ligar este servidor
+// (variável PARALLELLO_CONEXOES, apagada do ambiente logo em seguida). As senhas ficam só na memória.
+export interface ConexaoParallello { id: string; nome: string; instancia: string; banco: string; usuario: string; senha: string; windows?: boolean; criptografar?: boolean }
+const CONEXOES_PARALLELLO: ConexaoParallello[] | null = (() => {
+  const t = process.env.PARALLELLO_CONEXOES;
+  if (t === undefined) return null;
+  delete process.env.PARALLELLO_CONEXOES;
+  try { return (JSON.parse(t) as ConexaoParallello[]).filter((c) => c && c.id); } catch { return []; }
+})();
+/** true = rodando dentro do Parallello (conexão vem dele). */
+export function noParallello(): boolean { return CONEXOES_PARALLELLO !== null; }
+/** Conexões do Parallello, sem as senhas (para a tela). */
+export function conexoesParallello(): { id: string; nome: string; instancia: string; banco: string; usuario: string; windows: boolean }[] {
+  return (CONEXOES_PARALLELLO ?? []).map((c) => ({ id: c.id, nome: c.nome, instancia: c.instancia, banco: c.banco, usuario: c.usuario, windows: !!c.windows }));
+}
+/** A conexão do Parallello usada como base principal: a escolhida, ou a primeira. */
+export function conexaoParallelloEscolhida(): ConexaoParallello | null {
+  const lista = CONEXOES_PARALLELLO ?? [];
+  const id = ler().conexaoParallello;
+  return lista.find((c) => c.id === id) ?? lista[0] ?? null;
+}
+export function escolherConexaoParallello(id: string): void {
+  if (!(CONEXOES_PARALLELLO ?? []).some((c) => c.id === id)) throw new Error('Conexão não encontrada no Parallello.');
+  const c = ler();
+  c.conexaoParallello = id;
+  gravar(c, false);
+}
+export const MSG_CONEXAO_PARALLELLO = 'A conexão com o banco é a do Parallello: na tela inicial do Parallello, aperte Ctrl+Shift+B e vá em Conexão com o banco.';
+
 // ---------- banco ----------
-export function lerConfigBanco(): (ConfigBanco & { senha: string }) | null {
+export function lerConfigBanco(): (ConfigBanco & { senha: string; criptografar?: boolean }) | null {
+  if (noParallello()) {
+    const p = conexaoParallelloEscolhida();
+    // autenticação do Windows não é aceita pelo componente de banco da Cobrança
+    if (!p || p.windows || !p.instancia || !p.banco || !p.usuario || !p.senha) return null;
+    return { instancia: p.instancia, banco: p.banco, usuario: p.usuario, senha: p.senha, criptografar: !!p.criptografar };
+  }
   const c = ler().banco;
   if (!c || !c.instancia || !c.banco || !c.usuario || !c.senhaCifrada) return null;
   let senha = '';
@@ -173,6 +212,10 @@ export function lerConfigBanco(): (ConfigBanco & { senha: string }) | null {
 }
 
 export function dadosBancoSemSenha(): ConfigBanco | null {
+  if (noParallello()) {
+    const p = conexaoParallelloEscolhida();
+    return p ? { instancia: p.instancia, banco: p.banco, usuario: p.usuario } : null;
+  }
   const c = ler().banco;
   return c ? { instancia: c.instancia, banco: c.banco, usuario: c.usuario } : null;
 }
@@ -183,7 +226,7 @@ const LOCAL = /^(localhost|\.|\(local\)|127\.0\.0\.1|::1)(\\.*|,.*)?$/i;
 export function ehInstanciaLocal(inst: string): boolean {
   return LOCAL.test(String(inst ?? '').trim());
 }
-/** Troca localhost / . / (local) pelo nome deste computador (ex.: .\SQLEXPRESS → HAGE-PC\SQLEXPRESS),
+/** Troca localhost / . / (local) pelo nome deste computador (ex.: .\SQLEXPRESS → SERVIDOR-PC\SQLEXPRESS),
  *  para a mesma conexão funcionar nos outros computadores e no instalador. */
 export function instanciaDeRede(inst: string): string {
   const t = String(inst ?? '').trim();
@@ -192,6 +235,7 @@ export function instanciaDeRede(inst: string): string {
 }
 
 export function salvarConfigBanco(cfg: ConfigBanco & { senha: string }): void {
+  if (noParallello()) throw new Error(MSG_CONEXAO_PARALLELLO);
   const atual = ler();
   atual.banco = {
     instancia: cfg.instancia.trim(), banco: cfg.banco.trim(), usuario: cfg.usuario.trim(),

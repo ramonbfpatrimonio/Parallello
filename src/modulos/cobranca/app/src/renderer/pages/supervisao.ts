@@ -4,7 +4,6 @@
 // o que precisa de atenção, números de hoje, equipe, agendamentos
 // e, por último, carteira e financeiro.
 // ============================================================
-import { telaLicenca } from '../dialogs/licenca.js';
 import { telaIntegracaoErp } from '../dialogs/integracaoErp.js';
 import { telaMetas } from '../dialogs/metas.js';
 import { abrirAjuda } from '../dialogs/ajuda.js';
@@ -157,7 +156,6 @@ export async function telaSupervisao(): Promise<void> {
       { rotulo: 'Integração com o ERP', dica: 'De onde vêm clientes e títulos: direto do ERP ou tabelas padrão com carga de qualquer banco (SQL Server, Oracle, PostgreSQL, MySQL, Firebird), de-para e situação da carga', acao: () => void telaIntegracaoErp() },
     ]],
     ['Sistema', [
-      { rotulo: 'Licença do sistema', dica: 'Situação da licença (validade, usuários) e onde colar a chave nova enviada pelo fornecedor', acao: () => void telaLicenca() },
       { rotulo: 'Manual do sistema', dica: 'Abre o manual do operador e do supervisor, com as telas explicadas campo a campo', acao: () => void window.open('manual.html', '_blank') },
       // só o usuário SUPERVISOR vê e usa o "Liberar acesso"
       ...(s.nome.trim().toUpperCase() === 'SUPERVISOR' ? [{ rotulo: 'Liberar acesso', dica: 'Quais funções cada supervisor abre sem pedir a senha do SUPERVISOR', acao: () => void telaLiberarAcesso(
@@ -360,31 +358,39 @@ interface Alerta { nivel: 'alto' | 'medio'; texto: string; acao: string; fn: () 
 
 // ---------- carga e desenho ----------
 async function carregar(silencioso = false): Promise<void> {
-  const [p, ag, dm, ng, apr, ritmo] = await Promise.all([
+  // Tudo de uma vez (antes eram 6 juntas e mais 12 uma depois da outra: a supervisão demorava para abrir)
+  const [p, ag, dm, ng, apr, ritmo, naoAtendL, cargaErp, compSemBaixaN, compConfirmarN, compAprovarN, compPend, retPend, opsSemBaixaL, altOpL, cob, tercAtivosL] = await Promise.all([
     silencioso ? chamar<PainelSupervisao>('sup:painel').catch(() => null) : comEspera(() => chamar<PainelSupervisao>('sup:painel'), 'Atualizando a supervisão...'),
     chamar<PainelAgendamentos>('agenda:painel', hojeBR(), hojeBR()).catch(() => null),
     chamar<DesempenhoMes>('sup:desempenho').catch(() => null),
     chamar<{ baixar: number; prontos: number }>('neg:pendencias').catch(() => null),
     chamar<number>('acordo:contarPendentes').catch(() => 0),
     chamar<RitmoDia>('sup:ritmo').catch(() => null),
+    // clientes que não atendem ligação (2 ou mais ligações sem atendimento nos últimos 30 dias)
+    chamar<NaoAtendido[]>('sup:naoAtendidos', 2, 30).catch(() => null),
+    chamar<{ modo: string; intervaloMin: number; ultima: string | null }>('erp:ultimaCarga').catch(() => null),
+    chamar<number>('comp:semBaixa').catch(() => 0),
+    chamar<number>('comp:paraConfirmar').catch(() => 0),
+    chamar<number>('comp:paraAprovar').catch(() => 0),
+    // "Já pagou": o que o operador lançou e falta você confirmar, e o que já foi confirmado e falta baixar no ERP
+    chamar<{ aConfirmar: number; valorConfirmar: number; paraBaixar: number; valorBaixar: number }>('comp:pendencias').catch(() => null),
+    // retorno do banco: não passa por confirmação nem pela tela de baixa; é baixado no ERP com o arquivo de retorno
+    chamar<{ titulos: number; valor: number; arquivos: string[] }>('retorno:pendente').catch(() => null),
+    chamar<{ operador: string; qtd: number; valor: number }[]>('comp:opsSemBaixa').catch(() => null),
+    // agendamentos que o próprio operador alterou (botão Editar) e a supervisão ainda não conferiu
+    chamar<{ por: string }[]>('agenda:alteracoesOperador').catch(() => null),
+    // plano de cobertura: a equipe consegue passar pela carteira inteira dentro da meta do ciclo?
+    chamar<CoberturaCarteira>('dist:cobertura').catch(() => null),
+    // clientes com assessoria/jurídico com tudo baixado no ERP
+    chamar<LinhaTerceirizacao[]>('terc:listar', false).catch(() => null),
   ]);
-  // clientes que não atendem ligação (2 ou mais ligações sem atendimento nos últimos 30 dias)
-  const naoAtend = (await chamar<NaoAtendido[]>('sup:naoAtendidos', 2, 30).catch(() => null)) ?? [];
-  const cargaErp = await chamar<{ modo: string; intervaloMin: number; ultima: string | null }>('erp:ultimaCarga').catch(() => null);
-  const compSemBaixa = (await chamar<number>('comp:semBaixa').catch(() => 0)) ?? 0;
-  const compConfirmar = (await chamar<number>('comp:paraConfirmar').catch(() => 0)) ?? 0;
-  const compAprovar = (await chamar<number>('comp:paraAprovar').catch(() => 0)) ?? 0;
-  // "Já pagou": o que o operador lançou e falta você confirmar, e o que já foi confirmado e falta baixar no ERP
-  const compPend = await chamar<{ aConfirmar: number; valorConfirmar: number; paraBaixar: number; valorBaixar: number }>('comp:pendencias').catch(() => null);
-  // retorno do banco: não passa por confirmação nem pela tela de baixa; é baixado no ERP com o arquivo de retorno
-  const retPend = await chamar<{ titulos: number; valor: number; arquivos: string[] }>('retorno:pendente').catch(() => null);
-  const opsSemBaixa = (await chamar<{ operador: string; qtd: number; valor: number }[]>('comp:opsSemBaixa').catch(() => null)) ?? [];
-  // agendamentos que o próprio operador alterou (botão Editar) e a supervisão ainda não conferiu
-  const altOp = (await chamar<{ por: string }[]>('agenda:alteracoesOperador').catch(() => null)) ?? [];
-  // plano de cobertura: a equipe consegue passar pela carteira inteira dentro da meta do ciclo?
-  const cob = await chamar<CoberturaCarteira>('dist:cobertura').catch(() => null);
-  // clientes com assessoria/jurídico com tudo baixado no ERP
-  const tercAtivos = (await chamar<LinhaTerceirizacao[]>('terc:listar', false).catch(() => null)) ?? [];
+  const naoAtend = naoAtendL ?? [];
+  const compSemBaixa = compSemBaixaN ?? 0;
+  const compConfirmar = compConfirmarN ?? 0;
+  const compAprovar = compAprovarN ?? 0;
+  const opsSemBaixa = opsSemBaixaL ?? [];
+  const altOp = altOpL ?? [];
+  const tercAtivos = tercAtivosL ?? [];
   const quitEsc = quitadosNoEscritorio(tercAtivos);
   const tercDif = tercAtivos.filter((x) => x.conferencia === 'DIFERENCA');
   const tercParado = tercAtivos.filter((x) => x.semResultadoVencido);

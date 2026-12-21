@@ -14,8 +14,8 @@ export async function telaDadosEmpresa(): Promise<void> {
   if (!d) return;
   const m = modal('Dados da empresa', { largura: 'min(760px, 96vw)' });
   const inp = (valor: string, ph = '', max = 200) => h('input', { class: 'campo', value: valor ?? '', placeholder: ph, maxlength: max }) as HTMLInputElement;
-  const nome = inp(d.nome, 'ex.: HAGE ALIMENTOS', 60);
-  const razao = inp(d.razaoSocial, 'ex.: Hage Comércio de Alimentos Ltda');
+  const nome = inp(d.nome, 'ex.: MINHA EMPRESA', 60);
+  const razao = inp(d.razaoSocial, 'ex.: Minha Empresa Comércio Ltda');
   const cnpj = inp(d.cnpj, '00.000.000/0000-00', 20);
   const tel = inp(d.telefone, '(92) 3000-0000', 30);
   const whats = inp(d.whatsapp, '(92) 99999-0000', 30);

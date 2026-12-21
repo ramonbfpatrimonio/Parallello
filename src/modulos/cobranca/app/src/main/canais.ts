@@ -7,7 +7,7 @@ import * as resDono from './services/resultadoDono';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ConfigBanco, ConfigEmail, ConfigWhatsApp, EstadoInicial, Filtro, NovoAcordo, SegredosIntegracao, TipoDetalhe, ConfigAutomacao, ChaveModelo, CanalOptOut, ConfigPix, ConfigPortal, ClientePainel, ConfigBiro, LayoutBiro, EnderecoDevedor, ConfigNegativacao, ConfigVendedores, ConfigTelefonia, ConfigAlertas, ConfigLgpd, RegistroOcorrencia, DadosEmpresa, TextoPronto } from '../shared/types';
-import { lerConfigBanco, salvarConfigBanco, dadosBancoSemSenha, incluirBaseExtra, removerBaseExtra, renomearBase, definirPrincipalNaCarteira, lerBasesExtras, ehInstanciaLocal, instanciaDeRede } from './config';
+import { noParallello, conexoesParallello, conexaoParallelloEscolhida, escolherConexaoParallello, MSG_CONEXAO_PARALLELLO, lerConfigBanco, salvarConfigBanco, dadosBancoSemSenha, incluirBaseExtra, removerBaseExtra, renomearBase, definirPrincipalNaCarteira, lerBasesExtras, ehInstanciaLocal, instanciaDeRede } from './config';
 import { basesErp, limparCacheBases, siglasDocumentos, testarBase, tiposDocumento } from './erp';
 import { conectado, conectar, consultar, criarTabelas, executar, testarConexao } from './db';
 import { avisarUsuario, emitir } from './eventos';
@@ -159,7 +159,7 @@ export async function tentarConectar(): Promise<boolean> {
     try { const r = await cadIni.aplicarCadastrosIniciais(); if (r) console.log(r); } catch (e) { console.error('[cadastros iniciais]', (e as Error).message); }
     // conexão gravada como localhost / . : passa para o nome deste computador (se conectar assim)
     try {
-      const atual = lerConfigBanco();
+      const atual = noParallello() ? null : lerConfigBanco(); // no Parallello a conexão é a dele
       if (atual && ehInstanciaLocal(atual.instancia)) {
         const rede = instanciaDeRede(atual.instancia);
         await testarConexao({ ...atual, instancia: rede });
@@ -299,6 +299,23 @@ async function exigirPermissaoBanco(): Promise<void> {
 }
 
 canal('banco:dados', () => dadosBancoSemSenha());
+/** Dentro do Parallello: as conexões dele e qual é a base principal (null = Cobrança avulsa). */
+canal('banco:parallello', () => {
+  if (!noParallello()) return null;
+  const escolhida = conexaoParallelloEscolhida();
+  return { conexoes: conexoesParallello(), escolhida: escolhida?.id ?? '', erro: erroConexao || '', mensagem: MSG_CONEXAO_PARALLELLO };
+});
+canal('banco:usarParallello', async (id: string) => {
+  await exigirPermissaoBanco();
+  escolherConexaoParallello(String(id ?? ''));
+  const c = lerConfigBanco();
+  if (!c) throw new Error(conexaoParallelloEscolhida()?.windows
+    ? 'Esta conexão usa a autenticação do Windows. A Cobrança precisa de usuário e senha do SQL Server: ajuste a conexão no Parallello.'
+    : `A conexão está sem usuário ou senha. ${MSG_CONEXAO_PARALLELLO}`);
+  if (!(await tentarConectar())) throw new Error(erroConexao || 'Não conectou.');
+  agendarDistribuicao();
+  return `Conectado na base ${c.banco}.`;
+});
 
 // ---------- várias bases do ERP (empresas no mesmo servidor) ----------
 canal('bases:listar', async () => {
@@ -606,7 +623,13 @@ canal('resumo:agendamentos', (de: string, ate: string) => res.resumoAgendamentos
 // supervisão / tarefas
 // ============================================================
 canal('resumo:ligacoesOperador', (de: string, ate: string, op: string) => res.ligacoesDoOperador(String(de ?? ''), String(ate ?? ''), String(op ?? '')));
-canal('sup:painel', async () => { usu.exigirSupervisor(); await distribuirAoAtualizar(); return res.painelSupervisao(); });
+canal('sup:painel', async () => {
+  usu.exigirSupervisor();
+  // a distribuição "ao atualizar" pode demorar: espera no máximo 3 segundos e mostra a supervisão;
+  // se não terminou, ela continua sozinha e aparece na próxima atualização
+  await Promise.race([distribuirAoAtualizar(), new Promise((ok) => setTimeout(ok, 3000))]);
+  return res.painelSupervisao();
+});
 canal('sup:desempenho', async () => {
   await metasAuto.aplicarAutomaticoSePreciso().catch((e) => console.error('[meta automática]', (e as Error).message));
   void metas.fotografarMesAtual('sistema', true).catch(() => undefined);
@@ -823,7 +846,5 @@ canal('usu:listar', () => { usu.exigirSupervisor(); return usu.listarUsuarios();
 canal('usu:salvar', (u) => usu.salvarUsuario(u));
 // ---------- licença ----------
 canal('lic:estado', () => { usu.exigirSessao(); return lic.estadoLicenca(); });
-canal('lic:renovar', async () => { usu.exigirSupervisor(); try { return await lic.renovarOnline(); } catch (e) { throw new Error(`Não foi possível falar com o servidor de licenças: ${(e as Error).message}`); } });
-canal('lic:instalar', async (chave: string) => { const s = usu.exigirSupervisor(); const r = await lic.instalarLicenca(String(chave ?? ''), s.nome); void aud.auditar('LICENÇA INSTALADA', r, true, '', s.nome); return r; });
 canal('usu:excluir', (id: number) => usu.excluirUsuario(id));
 canal('usu:limparSenha', (id: number) => usu.limparSenha(id));

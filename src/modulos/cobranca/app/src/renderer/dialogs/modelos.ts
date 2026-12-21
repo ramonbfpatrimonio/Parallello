@@ -6,7 +6,7 @@ import { abrirHistorico } from './historico.js';
 
 const EXEMPLO: Record<string, string> = {
   nome: 'MERCADO BASTOS MANACAPURU', documento: '006646-A/B', vencimento: '28/11/2026', valor: 'R$ 1.127,21', valor_original: 'R$ 1.080,00',
-  nota_fiscal: '55123', dias_atraso: '12', juros_multa: 'R$ 47,21', prazo: '29/11/2026', empresa: 'HAGE ALIMENTOS', link: 'https://cobranca.suaempresa.com.br/pagar/AbC123', total: 'R$ 2.254,42', qtd: '2',
+  nota_fiscal: '55123', dias_atraso: '12', juros_multa: 'R$ 47,21', prazo: '29/11/2026', empresa: 'SUA EMPRESA', link: 'https://cobranca.suaempresa.com.br/pagar/AbC123', total: 'R$ 2.254,42', qtd: '2',
   lista: 'Documento: 006646-A/B | Vencimento: 12/11/2026 | Valor atualizado: R$ 1.127,21\nDocumento: 006646-B/B | Vencimento: 12/12/2026 | Valor atualizado: R$ 1.127,21\n',
   parcela: 'a parcela 2 de 3', acordo: '12', rodape: '--------------------------------------------------\nCONTATO DO FINANCEIRO\nE-mail: financeiro@empresa.com.br\n(dados bancários e PIX, conforme as Configurações)',
 };

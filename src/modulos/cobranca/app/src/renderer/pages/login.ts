@@ -65,9 +65,9 @@ export function telaLogin(sugerido: string): void {
       // janela pequena do programa (sem a barra do Windows): botões de minimizar e fechar no quadro
       ehJanelaLogin() ? h('div', { class: 'login-janela-botoes' },
         h('button', { type: 'button', title: 'Fechar o programa', 'aria-label': 'Fechar', onclick: () => window.close() }, '✕')) : null,
-      estado.empresa.logo ? h('img', { class: 'login-logo', src: estado.empresa.logo, alt: estado.empresa.nome }) : null,
-      h('h1', null, estado.empresa.nome || 'Cobrança'),
-      h('p', { class: 'sub' }, estado.empresa.nome ? 'Sistema de cobrança · entre com seu usuário e senha.' : 'Entre com seu usuário e senha.'),
+      // tela de entrada neutra: sem nome nem logotipo de empresa (o Parallello atende vários clientes)
+      h('h1', null, 'Cobrança'),
+      h('p', { class: 'sub' }, 'Sistema de cobrança · entre com seu usuário e senha.'),
       campo('Usuário', usuario), campo('Senha', caixaSenha), avisoCaps, msg,
       h('div', { class: 'acoes' }, btn),
       // quem desenvolve o sistema

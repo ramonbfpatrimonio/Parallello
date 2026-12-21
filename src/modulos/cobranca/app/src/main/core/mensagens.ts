@@ -32,7 +32,7 @@ function blocoDetalhado(t: Titulo): string {
 }
 
 function nomeEmpresa(empresa: string): string {
-  return empresa.trim() ? empresa.trim() : 'HAGE ALIMENTOS';
+  return empresa.trim() ? empresa.trim() : 'Departamento Financeiro';   // sem Dados da empresa: texto neutro
 }
 
 // ---------------------------------------------------------------- e-mail de um título, por faixa

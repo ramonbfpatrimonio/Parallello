@@ -542,14 +542,15 @@ async function api(req, res, rota, q) {
   }
   if (rota === 'config' && M === 'GET') {
     const c = config.ler();
-    return enviar(req, res, 200, { banco: c.banco ? { ...c.banco, senhaCifrada: undefined, temSenha: !!c.banco.senhaCifrada } : null, tabelas: c.tabelas, codigos: c.codigos, acessoRede: c.acessoRede, modo: modo(), base: { id: c.baseId, nome: c.baseNome }, conexoes: config.conexoes() });
+    const pl = config.noParallello() ? { mensagem: config.MSG_PARALLELLO, windows: !!(config.conexaoDaBase(c.baseId) || {}).windows, temConexao: !!config.conexaoDaBase(c.baseId) } : null;
+    return enviar(req, res, 200, { parallello: pl, banco: c.banco ? { ...c.banco, senha: undefined, senhaCifrada: undefined, temSenha: !!(c.banco.senhaCifrada || c.banco.senha) } : null, tabelas: c.tabelas, codigos: c.codigos, acessoRede: c.acessoRede, modo: modo(), base: { id: c.baseId, nome: c.baseNome }, conexoes: config.conexoes() });
   }
   if (rota === 'config' && M === 'POST') {
     const corpo = await lerJson(req);
     config.salvar(corpo);
     cache.clear();
     // salvou a conexão: conecta e acha as tabelas sozinho (ninguém precisa saber os nomes)
-    if (corpo.banco && corpo.conectar) {
+    if (corpo.conectar && (corpo.banco || config.noParallello())) {   // no Parallello a conexão já vem pronta
       try {
         const achou = await consultas.descobrirTabelas();
         const cfg = config.ler();

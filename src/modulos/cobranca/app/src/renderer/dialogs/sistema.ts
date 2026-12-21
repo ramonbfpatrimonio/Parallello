@@ -55,7 +55,7 @@ export async function configTelefonia(): Promise<void> {
   const corpo = ent(c.corpo, { placeholder: 'só para POST: {"ramal":"{ramal}","destino":"{numero}"}' });
   const usuario = ent(c.usuario, { placeholder: 'opcional' });
   const senha = ent('', { type: 'password', autocomplete: 'new-password', placeholder: c.temSenha ? '•••••••• (gravada)' : 'opcional' });
-  const ramais = h('textarea', { class: 'campo', rows: '5', style: 'width:100%;font-family:inherit', placeholder: 'THIAGO ALVES = 201\nBRUNO LIMA = 202' }) as HTMLTextAreaElement;
+  const ramais = h('textarea', { class: 'campo', rows: '5', style: 'width:100%;font-family:inherit', placeholder: 'MARIA SILVA = 201\nJOAO SOUZA = 202' }) as HTMLTextAreaElement;
   ramais.value = c.ramais;
   const blocoUrl = h('div', null,
     h('div', { class: 'integ-linha' }, campo('URL do PABX', url, 'Use {ramal}, {numero} e {usuario} onde eles entram.'), campo('Método', metodo)),

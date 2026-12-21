@@ -31,8 +31,9 @@ async function conectar(c = config.ler()) {
   sql = sql || require('mssql');
   const [server, instancia] = b.servidor.split('\\');
   const op = {
-    server, database: b.banco, user: b.usuario, password: config.decifrar(b.senhaCifrada),
-    options: { encrypt: false, trustServerCertificate: true, instanceName: instancia || undefined, readOnlyIntent: true },
+    // conexão do Parallello: a senha já vem pronta; a do painel avulso fica cifrada no config.json
+    server, database: b.banco, user: b.usuario, password: b.parallello ? b.senha : config.decifrar(b.senhaCifrada),
+    options: { encrypt: !!b.criptografar, trustServerCertificate: true, instanceName: instancia || undefined, readOnlyIntent: true },
     pool: { max: 6, min: 0, idleTimeoutMillis: 60000 }, requestTimeout: 180000, connectionTimeout: 15000,
   };
   if (b.porta) op.port = b.porta;

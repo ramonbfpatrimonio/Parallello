@@ -78,13 +78,65 @@ const selecao = () => (contexto.getStore() || {}).base || '1';           // '1',
 const baseAtual = () => (selecao() === 'todas' ? '1' : selecao());       // config que vale (em "todas", a principal)
 const comBase = (id, fn) => contexto.run({ base: String(id || '1') }, fn);
 
+// ---------- conexões do Parallello ----------
+// Dentro do Parallello a conexão com o banco NÃO é cadastrada aqui: cada conexão do Parallello
+// (Ctrl+Shift+B na tela inicial > Conexão com o banco) é uma base do painel. O Parallello passa a lista
+// ao ligar este servidor (PARALLELLO_CONEXOES, apagada do ambiente em seguida); as senhas ficam só na memória.
+// Tabelas, códigos e calibração continuam guardados por base (a ligação base ↔ conexão fica em ligacaoParallello).
+const CONEXOES_PARALLELLO = (() => {
+  const t = process.env.PARALLELLO_CONEXOES;
+  if (t === undefined) return null;
+  delete process.env.PARALLELLO_CONEXOES;
+  try { return JSON.parse(t).filter((c) => c && c.id); } catch { return []; }
+})();
+const noParallello = () => CONEXOES_PARALLELLO !== null;
+const MSG_PARALLELLO = 'A conexão com o banco é a do Parallello: na tela inicial do Parallello, aperte Ctrl+Shift+B e vá em Conexão com o banco. Cada conexão de lá é uma base aqui.';
+
 function lerArquivo() { try { return JSON.parse(fs.readFileSync(ARQ, 'utf8')); } catch { return {}; } }
+
+/** Liga cada conexão do Parallello a uma base do painel (a primeira fica na base principal, "1"). */
+function sincronizarParallello() {
+  if (!noParallello()) return;
+  const f = lerArquivo();
+  const atuais = new Set(CONEXOES_PARALLELLO.map((p) => p.id));
+  const lig = Object.fromEntries(Object.entries(f.ligacaoParallello || {}).filter(([pid]) => atuais.has(pid)));
+  const usadas = new Set(Object.values(lig));
+  const extras = f.conexoesExtras || [];
+  for (const p of CONEXOES_PARALLELLO) {
+    if (lig[p.id]) continue;
+    let id = !usadas.has('1') ? '1' : (extras.find((e) => !usadas.has(e.id)) || {}).id;
+    if (!id) {   // base nova para esta conexão
+      id = String(Math.max(1, ...extras.map((e) => Number(e.id) || 1)) + 1);
+      extras.push({ id, nome: p.nome, banco: null, tabelas: {}, codigos: {} });
+    }
+    lig[p.id] = id; usadas.add(id);
+  }
+  // o nome de cada base é o da conexão do Parallello
+  for (const p of CONEXOES_PARALLELLO) {
+    const id = lig[p.id];
+    if (id === '1') f.nomeBase1 = p.nome; else { const e = extras.find((x) => x.id === id); if (e) e.nome = p.nome; }
+  }
+  f.conexoesExtras = extras; f.ligacaoParallello = lig;
+  escrever(f);
+}
+/** A conexão do Parallello ligada a uma base, ou null. */
+function conexaoDaBase(id, f = lerArquivo()) {
+  if (!noParallello()) return null;
+  const pid = Object.keys(f.ligacaoParallello || {}).find((k) => f.ligacaoParallello[k] === String(id));
+  return CONEXOES_PARALLELLO.find((p) => p.id === pid) || null;
+}
+/** Conexão no formato do painel (a senha vem pronta, sem cifra). */
+function bancoDoParallello(p) {
+  if (!p || p.windows) return null;
+  return { servidor: p.servidor, banco: p.banco, usuario: p.usuario, porta: p.porta || undefined, senha: p.senha, criptografar: !!p.criptografar, parallello: true };
+}
 function completar(c) { return { ...PADRAO, ...c, tabelas: { ...PADRAO.tabelas, ...(c.tabelas || {}) }, codigos: { ...PADRAO.codigos, ...(c.codigos || {}) } }; }
 function ler() {
   const c = lerArquivo(); const id = baseAtual();
+  const pl = noParallello() ? { banco: bancoDoParallello(conexaoDaBase(id, c)) } : {};   // no Parallello a conexão é a dele
   if (id !== '1') { const x = (c.conexoesExtras || []).find((e) => e.id === id);
-    if (x) return completar({ ...c, banco: x.banco || null, tabelas: x.tabelas || {}, codigos: x.codigos || {}, ultimaVenda: x.ultimaVenda || null, baseId: id, baseNome: x.nome }); }
-  return completar({ ...c, baseId: '1', baseNome: c.nomeBase1 || 'Base 1' });
+    if (x) return completar({ ...c, banco: x.banco || null, tabelas: x.tabelas || {}, codigos: x.codigos || {}, ultimaVenda: x.ultimaVenda || null, baseId: id, baseNome: x.nome, ...pl }); }
+  return completar({ ...c, baseId: '1', baseNome: c.nomeBase1 || 'Base 1', ...pl });
 }
 function escrever(out) {
   garantirPasta();
@@ -95,19 +147,29 @@ function gravar(c) {
   const id = baseAtual(); const f = lerArquivo();
   if (id !== '1') {   // numa base extra só muda o que é dela (conexão, tabelas, códigos); o resto do arquivo fica como está
     const extra = {}; for (const k of POR_BASE) extra[k] = c[k];
+    if (noParallello()) delete extra.banco;   // a conexão do Parallello nunca vai para o arquivo
     return escrever({ ...f, conexoesExtras: (f.conexoesExtras || []).map((e) => (e.id === id ? { ...e, ...extra } : e)) });
   }
   const out = { ...c }; delete out.baseId; delete out.baseNome;
   out.conexoesExtras = f.conexoesExtras; out.nomeBase1 = f.nomeBase1;   // a lista de conexões só muda pelas funções de conexão
+  if (noParallello()) { out.banco = f.banco ?? null; out.ligacaoParallello = f.ligacaoParallello; }   // a conexão do Parallello nunca vai para o arquivo
   escrever(out);
 }
 /** Lista as bases: [{ id, nome, configurada }]. */
 function conexoes() {
   const f = lerArquivo();
+  if (noParallello()) {
+    // as bases são as conexões do Parallello; sem nenhuma, fica a principal sem conexão (demonstração)
+    const l = CONEXOES_PARALLELLO.map((p) => ({ id: (f.ligacaoParallello || {})[p.id], nome: p.nome, windows: !!p.windows }))
+      .filter((x) => x.id).sort((a, b) => (a.id === '1' ? -1 : b.id === '1' ? 1 : 0));
+    if (!l.some((x) => x.id === '1')) l.unshift({ id: '1', nome: f.nomeBase1 || 'Base 1' });
+    return l.map((x) => ({ ...x, configurada: comBase(x.id, () => erpConfigurado()) }));
+  }
   return [{ id: '1', nome: f.nomeBase1 || 'Base 1', configurada: comBase('1', () => erpConfigurado()) },
     ...(f.conexoesExtras || []).map((e) => ({ id: e.id, nome: e.nome || `Base ${e.id}`, configurada: comBase(e.id, () => erpConfigurado()) }))];
 }
 function novaConexao(nome) {
+  if (noParallello()) throw erro(MSG_PARALLELLO);
   const f = lerArquivo(); const l = f.conexoesExtras || [];
   const id = String(Math.max(1, ...l.map((e) => Number(e.id) || 1)) + 1);
   f.conexoesExtras = [...l, { id, nome: String(nome || `Base ${id}`).trim().slice(0, 40), banco: null, tabelas: {}, codigos: {} }];
@@ -115,11 +177,13 @@ function novaConexao(nome) {
   return id;
 }
 function renomearConexao(id, nome) {
+  if (noParallello()) throw erro('O nome da base é o da conexão no Parallello. ' + MSG_PARALLELLO);
   const f = lerArquivo(); const n = String(nome || '').trim().slice(0, 40); if (!n) return;
   if (String(id) === '1') f.nomeBase1 = n; else f.conexoesExtras = (f.conexoesExtras || []).map((e) => (e.id === String(id) ? { ...e, nome: n } : e));
   escrever(f);
 }
 function excluirConexao(id) {
+  if (noParallello()) throw erro(MSG_PARALLELLO);
   if (String(id) === '1') throw erro('A base principal não pode ser excluída.');
   const f = lerArquivo(); f.conexoesExtras = (f.conexoesExtras || []).filter((e) => e.id !== String(id));
   escrever(f);
@@ -136,6 +200,7 @@ const erro = (m) => Object.assign(new Error(m), { status: 400 });
 /** Salva conexão, tabelas e códigos vindos da tela de configurações (cada parte é opcional). */
 function salvar({ banco, tabelas, codigos, acessoRede }) {
   const c = ler();
+  if (banco && noParallello()) throw erro(MSG_PARALLELLO);
   if (banco) {
     const ant = c.banco || {};
     c.banco = {
@@ -195,4 +260,6 @@ function erpConfigurado(c = ler()) {
 /** Código de vendedor/fabricante comparável entre tabelas: sem espaços e sem zeros à esquerda ("012" = "12"). */
 function normCod(c) { const t = String(c ?? '').trim(); return /^\d+$/.test(t) ? String(Number(t)) : t; }
 
-module.exports = { comBase, baseAtual, selecao, conexoes, novaConexao, renomearConexao, excluirConexao, sufixo, salvarFiltros, TIPO_OK, normCod, PASTA_DADOS, PADRAO, ler, gravar, salvar, cifrar, decifrar, erpConfigurado, IDENT };
+sincronizarParallello();
+
+module.exports = { noParallello, MSG_PARALLELLO, conexaoDaBase, comBase, baseAtual, selecao, conexoes, novaConexao, renomearConexao, excluirConexao, sufixo, salvarFiltros, TIPO_OK, normCod, PASTA_DADOS, PADRAO, ler, gravar, salvar, cifrar, decifrar, erpConfigurado, IDENT };

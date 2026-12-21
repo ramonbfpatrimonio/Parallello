@@ -45,7 +45,8 @@ function respondendo(url) {
  * @param {object} o
  * @param {string} o.nome        nome do sistema (mensagens e log)
  * @param {string} o.arquivo     servidor compilado (caminho absoluto)
- * @param {(porta:number) => Record<string,string>} o.ambiente  variáveis de ambiente do servidor
+ * @param {(porta:number) => Record<string,string> | Promise<Record<string,string>>} o.ambiente  variáveis de ambiente do servidor
+ * @param {() => Promise<string>} [o.assinatura]  muda quando o servidor precisa ser religado (ex.: conexões do Parallello alteradas)
  * @param {string} [o.saude]     caminho que responde quando o servidor está no ar (padrão: '/')
  * @param {string} [o.pastaLog]  onde procurar o log, para a mensagem de erro
  */
@@ -53,14 +54,17 @@ function criarServidorLocal(o) {
   let filho = null;
   let ligando = null; // Promise<string> do endereço
   let saindo = false;
+  let assinaturaLigada = null;
+  let fila = Promise.resolve(); // uma checagem por vez
 
   async function ligar() {
     const porta = await portaLivre();
     const endereco = `http://127.0.0.1:${porta}/`;
+    const ambiente = await o.ambiente(porta);
     filho = utilityProcess.fork(o.arquivo, [], {
       serviceName: o.nome,
       stdio: 'pipe',
-      env: { ...process.env, ...o.ambiente(porta) },
+      env: { ...process.env, ...ambiente },
     });
     filho.stdout?.on('data', (b) => console.log(`[${o.nome}]`, String(b).trim()));
     filho.stderr?.on('data', (b) => console.error(`[${o.nome}]`, String(b).trim()));
@@ -78,26 +82,45 @@ function criarServidorLocal(o) {
     throw new Error(`${o.nome} não ligou.${o.pastaLog ? ` Veja o log em ${o.pastaLog}.` : ''}`);
   }
 
+  async function parar() {
+    if (!filho) return;
+    const f = filho;
+    const antes = saindo;
+    saindo = true; // não avisa "parou" ao religar
+    await new Promise((ok) => {
+      f.once('exit', ok);
+      f.kill();
+      setTimeout(ok, 3000);
+    });
+    saindo = antes;
+    filho = null;
+    ligando = null;
+  }
+
   return {
-    /** Endereço da tela (a aba do Parallello carrega este endereço). */
+    /** Endereço da tela (a aba do Parallello carrega este endereço). Liga o servidor se precisar. */
     endereco() {
-      if (!ligando) {
-        ligando = ligar().catch((e) => {
-          ligando = null;
-          throw e;
-        });
-      }
-      return ligando;
+      const r = fila.then(async () => {
+        if (o.assinatura) {
+          const a = await o.assinatura();
+          // a configuração mudou (ex.: conexões do Parallello): religa com a nova
+          if (ligando && assinaturaLigada !== null && a !== assinaturaLigada) await parar();
+          assinaturaLigada = a;
+        }
+        if (!ligando) {
+          ligando = ligar().catch((e) => {
+            ligando = null;
+            throw e;
+          });
+        }
+        return ligando;
+      });
+      fila = r.catch(() => undefined);
+      return r;
     },
     async encerrar() {
       saindo = true;
-      if (!filho) return;
-      const f = filho;
-      await new Promise((ok) => {
-        f.once('exit', ok);
-        f.kill();
-        setTimeout(ok, 3000);
-      });
+      await parar();
     },
   };
 }
@@ -117,4 +140,37 @@ function aproveitarDoPrograma(pastaDados, pastaAntiga, arquivos, nome) {
   }
 }
 
-module.exports = { criarServidorLocal, aproveitarDoPrograma, noBuild };
+/**
+ * Conexões do Parallello (empresa atual), com a senha, para o servidor de um sistema conectar no ERP.
+ * Vão na variável PARALLELLO_CONEXOES, que o servidor lê e apaga do ambiente logo ao ligar.
+ */
+async function conexoesDoParallello(ctx) {
+  const lista = [];
+  for (const p of await ctx.conexoes.listar().catch(() => [])) {
+    const servidor = String(p.servidor || '').trim();
+    const inst = String(p.instancia || '').trim();
+    const instancia = inst && !servidor.includes('\\') ? `${servidor}\\${inst}` : !inst && p.porta && !servidor.includes(',') ? `${servidor},${p.porta}` : servidor;
+    const windows = p.autenticacao === 'windows';
+    lista.push({
+      id: p.id,
+      nome: String(p.nome || p.banco || '').trim(),
+      servidor: inst && !servidor.includes('\\') ? `${servidor}\\${inst}` : servidor, // SERVIDOR ou SERVIDOR\INSTANCIA
+      porta: !inst && p.porta ? Number(p.porta) : null,
+      instancia, // SERVIDOR\INSTANCIA ou SERVIDOR,PORTA
+      banco: String(p.banco || '').trim(),
+      usuario: String(p.usuario || '').trim(),
+      senha: windows ? '' : await ctx.conexoes.senha(p.id).catch(() => ''),
+      windows,
+      criptografar: !!p.criptografar,
+    });
+  }
+  return lista;
+}
+
+/** Muda quando alguma conexão do Parallello muda (o servidor do sistema é religado com a nova). */
+async function assinaturaConexoes(ctx) {
+  const l = await ctx.conexoes.listar().catch(() => []);
+  return JSON.stringify(l.map((p) => [p.id, p.nome, p.servidor, p.instancia, p.porta, p.banco, p.usuario, p.autenticacao, p.criptografar, p.atualizadoEm]));
+}
+
+module.exports = { criarServidorLocal, aproveitarDoPrograma, noBuild, conexoesDoParallello, assinaturaConexoes };

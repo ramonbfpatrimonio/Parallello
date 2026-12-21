@@ -2,14 +2,16 @@
 // O sistema é o mesmo da versão web/desktop (pasta app/): um servidor Node que grava nas tabelas Cob_* do
 // SQL Server do ERP. O Parallello liga esse servidor num processo separado, só para este computador,
 // e a aba mostra a tela dele. O login da Cobrança continua o dela.
+// A conexão com o banco é a do Parallello (Ctrl+Shift+B na tela inicial > Conexão com o banco):
+// a Cobrança não tem mais cadastro de banco próprio.
 const path = require('path');
 const fs = require('fs');
-const { criarServidorLocal, noBuild } = require('../../../compartilhado/servidor-local.js');
+const { criarServidorLocal, noBuild, conexoesDoParallello, assinaturaConexoes } = require('../../../compartilhado/servidor-local.js');
 
 module.exports = function criarModulo(ctx) {
   fs.mkdirSync(ctx.pastaDados, { recursive: true });
-  // primeira vez: se este computador já tem o programa Cobrança, aproveita a configuração do banco dele
-  // (só config.json + chave.key: os backups e logs ficam lá)
+  // primeira vez: se este computador já tem o programa Cobrança, aproveita a configuração dele
+  // (empresas da carteira, integrações; a conexão com o banco agora vem do Parallello)
   const antiga = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Cobranca');
   try {
     if (!fs.existsSync(path.join(ctx.pastaDados, 'config.json')) && fs.existsSync(path.join(antiga, 'config.json')) && fs.existsSync(path.join(antiga, 'chave.key'))) {
@@ -25,7 +27,9 @@ module.exports = function criarModulo(ctx) {
     arquivo: noBuild('cobranca', 'dist', 'main', 'servidor.js'),
     saude: 'saude',
     pastaLog: path.join(ctx.pastaDados, 'logs'),
-    ambiente: (porta) => ({
+    assinatura: () => assinaturaConexoes(ctx),
+    ambiente: async (porta) => ({
+      PARALLELLO_CONEXOES: JSON.stringify(await conexoesDoParallello(ctx)), // lido e apagado do ambiente logo ao ligar
       PORTA: String(porta),
       COBRANCA_LOCAL: '1', // só este computador acessa
       COBRANCA_DESKTOP: '1', // não se desliga sozinho: quem fecha é o Parallello

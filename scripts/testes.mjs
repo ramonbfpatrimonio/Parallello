@@ -14,7 +14,7 @@ const etapas = [
   ['Indicador Logístico', 'node', ['src/modulos/indicador-logistico/test/engine.test.js']],
   ['Baixar Contas a Receber por Tipo de Documento', 'node', ['--test', 'src/modulos/baixa-contas-receber/test/regras.test.js']],
   ['Cobrança', 'node', ['src/modulos/cobranca/test/rodar.mjs']],
-  ['Painel de Supervisão', 'node', ['--test', 'src/modulos/painel-supervisor/app/tests/painel.test.js']],
+  ['Painel de Supervisão', 'node', ['--test', 'src/modulos/painel-supervisor/app/tests/painel.test.js', 'src/modulos/painel-supervisor/app/tests/parallello.test.js']],
   // roda o arquivo direto (sem --test): no Windows, se o processo cair, o erro aparece na tela em vez de sumir
   ['Instalador do Parallello (banco do cliente)', 'node', ['--test', 'tests/instalador-banco.test.mjs']],
   ['Parallello', 'node', ['tests/parallello.test.mjs']]

@@ -5,8 +5,8 @@ import { campo, comEspera, confirmar, h, limpar, modal, tabela, toast } from '..
 import { iniciar, raiz } from '../app.js';
 
 function formulario(dados: ConfigBanco | null, aoSalvar: () => void, rodape: HTMLElement, corpo: HTMLElement): void {
-  const inst = h('input', { class: 'campo', value: dados?.instancia ?? '', placeholder: 'ex.: THIAGO-DELL ou SERVIDOR\\SQLEXPRESS' });
-  const banco = h('input', { class: 'campo', value: dados?.banco ?? '', placeholder: 'ex.: Hage.0001.Log' });
+  const inst = h('input', { class: 'campo', value: dados?.instancia ?? '', placeholder: 'ex.: SERVIDOR ou SERVIDOR\\SQLEXPRESS' });
+  const banco = h('input', { class: 'campo', value: dados?.banco ?? '', placeholder: 'ex.: ERP.0001' });
   const usuario = h('input', { class: 'campo', value: dados?.usuario ?? '' });
   const senha = h('input', { class: 'campo', type: 'password', autocomplete: 'new-password', placeholder: dados ? '(deixe em branco para manter)' : '' });
   const msg = h('div', { class: 'ajuda' });
@@ -15,7 +15,7 @@ function formulario(dados: ConfigBanco | null, aoSalvar: () => void, rodape: HTM
   const conferirInst = () => {
     const local = /^(localhost|\.|\(local\)|127\.0\.0\.1)(\\|,|$)/i.test(inst.value.trim());
     avisoInst.hidden = !local;
-    avisoInst.textContent = local ? 'Ao salvar, o sistema troca pelo nome deste computador (ex.: HAGE-PC\\SQLEXPRESS), para os outros computadores também acharem o banco. Se o SQL Server estiver em outro computador, digite o nome ou o IP dele.' : '';
+    avisoInst.textContent = local ? 'Ao salvar, o sistema troca pelo nome deste computador (ex.: SERVIDOR-PC\\SQLEXPRESS), para os outros computadores também acharem o banco. Se o SQL Server estiver em outro computador, digite o nome ou o IP dele.' : '';
   };
   inst.addEventListener('input', conferirInst);
   conferirInst();
@@ -39,8 +39,45 @@ function formulario(dados: ConfigBanco | null, aoSalvar: () => void, rodape: HTM
   );
 }
 
+// ---------- dentro do Parallello: a conexão é a do Parallello ----------
+interface ConexaoPl { id: string; nome: string; instancia: string; banco: string; usuario: string; windows: boolean }
+interface EstadoPl { conexoes: ConexaoPl[]; escolhida: string; erro: string; mensagem: string }
+
+/** Seletor das conexões do Parallello (qual é a base principal da Cobrança). */
+function seletorParallello(pl: EstadoPl, aoConectar: () => void, rodape: HTMLElement, corpo: HTMLElement): void {
+  if (!pl.conexoes.length) {
+    corpo.append(h('div', { class: 'aviso-app' }, 'Nenhuma conexão com o banco cadastrada no Parallello. ', pl.mensagem,
+      ' Depois de cadastrar, feche a aba da Cobrança e abra de novo.'));
+    return;
+  }
+  const sel = h('select', { class: 'campo' }, ...pl.conexoes.map((c) =>
+    h('option', { value: c.id, selected: c.id === pl.escolhida }, `${c.nome} — ${c.banco} (${c.instancia})${c.windows ? ' · autenticação do Windows' : ''}`))) as HTMLSelectElement;
+  corpo.append(
+    campo('Conexão do Parallello (base principal)', sel, 'É nesse banco que ficam as tabelas da Cobrança (Cob_*). As outras empresas do mesmo servidor entram em "Empresas na carteira".'),
+    h('p', { class: 'ajuda', style: 'margin:0' }, pl.mensagem),
+  );
+  rodape.append(h('button', { class: 'btn btn-primario', onclick: async () => {
+    const r = await comEspera(() => chamar<string>('banco:usarParallello', sel.value), 'Conectando...');
+    if (r) { toast(r, 'ok'); aoConectar(); }
+  } }, pl.conexoes.length > 1 ? 'Usar esta conexão' : 'Conectar'));
+}
+
 /** Tela inteira (primeiro uso ou sem conexão). */
 export async function telaBanco(e: EstadoInicial): Promise<void> {
+  const pl = await chamar<EstadoPl | null>('banco:parallello').catch(() => null);
+  if (pl) {
+    const corpo = h('div', { class: 'form' });
+    const rodape = h('div', { class: 'acoes' });
+    limpar(raiz()).appendChild(h('div', { class: 'tela-centro' },
+      h('div', { class: 'painel-login', style: 'width:560px' },
+        h('h1', null, 'Cobrança'),
+        h('p', { class: 'sub' }, pl.conexoes.length ? 'Não foi possível conectar ao banco do ERP.' : 'Falta a conexão com o banco do ERP.'),
+        e.erroBanco ? h('div', { class: 'erro-box' }, e.erroBanco) : null,
+        corpo, rodape,
+        h('div', { class: 'versao' }, `versão ${e.versao}`))));
+    seletorParallello(pl, () => void iniciar(), rodape, corpo);
+    return;
+  }
   const dados = await chamar<ConfigBanco | null>('banco:dados').catch(() => null);
   const corpo = h('div', { class: 'form' });
   const rodape = h('div', { class: 'acoes' });
@@ -59,14 +96,16 @@ interface BaseLista { banco: string; prefixo: string; nome: string; principal: b
 /** Caixa aberta pela supervisão: conexão + bases das empresas que entram na carteira. */
 export async function dialogoBanco(): Promise<void> {
   const dados = await chamar<ConfigBanco | null>('banco:dados').catch(() => null);
+  const pl = await chamar<EstadoPl | null>('banco:parallello').catch(() => null);
   const m = modal('Servidor do banco', { largura: '760px' });
   const conexao = h('div', { class: 'form' });
   const botoesConexao = h('div', { class: 'acoes', style: 'margin-top:4px' });
-  formulario(dados, () => void carregarBases(), botoesConexao, conexao);
+  if (pl) seletorParallello(pl, () => void carregarBases(), botoesConexao, conexao);
+  else formulario(dados, () => void carregarBases(), botoesConexao, conexao);
 
   // ---------- bases das empresas ----------
   const area = h('div', { class: 'rolagem' });
-  const novo = h('input', { class: 'campo', placeholder: 'Banco no servidor (ex.: Hage.0002.Log)' });
+  const novo = h('input', { class: 'campo', placeholder: 'Banco no servidor (ex.: ERP.0002)' });
   const novoNome = h('input', { class: 'campo', placeholder: 'Nome reduzido (ex.: FILIAL)', maxlength: 30, style: 'max-width:200px' });
   const carregarBases = async () => {
     const lista = await comEspera(() => chamar<BaseLista[]>('bases:listar'), 'Lendo as bases...');

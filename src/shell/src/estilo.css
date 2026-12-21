@@ -366,6 +366,16 @@ img { display: block; }
 .login-nome span { font: 700 34px/1 var(--titulo); letter-spacing: -0.02em; }
 .login-texto { margin: 0 0 8px; color: var(--tinta-2); }
 .login-rodape { margin: 40px 0 0; color: var(--tinta-2); font-size: 13px; }
+/* senha com o olho para mostrar/esconder */
+.campo-senha { position: relative; display: flex; }
+.campo-senha input { flex: 1; padding-right: 44px; }
+.campo-senha .ver-senha {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--tinta-2); cursor: pointer;
+}
+.campo-senha .ver-senha:hover { background: var(--hover); color: var(--tinta); }
+.campo-senha .ver-senha:focus-visible { outline: 2px solid var(--petroleo); outline-offset: 1px; }
 @media (max-width: 900px) { .login { grid-template-columns: 1fr; } .login-marca { display: none; } }
 
 /* ---------------- formulários e botões ---------------- */

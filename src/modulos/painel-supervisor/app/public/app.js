@@ -871,7 +871,25 @@ async function telaConfig() {
   const cons = c.conexoes || [{ id: '1', nome: 'Base 1' }];
   if (!cons.some((x) => x.id === cfgBase)) cfgBase = '1';
   const nomeB = (cons.find((x) => x.id === cfgBase) || {}).nome || 'Base 1';
-  C.innerHTML = `<section class="card" id="cardBases" style="max-width:860px;margin:8px auto 0;width:100%">
+  const pl = c.parallello;   // dentro do Parallello: a conexão com o banco é a dele
+  const cardsConexao = pl ? `<section class="card" id="cardBases" style="max-width:860px;margin:8px auto 0;width:100%">
+    <h2 style="margin-bottom:6px">Bancos de dados (conexões do Parallello)</h2>
+    <p class="mut" style="margin:0 0 12px">${esc(pl.mensagem)} Com duas ou mais, o cabeçalho ganha o filtro <b>Base</b>: <b>Todas (juntas)</b> ou uma de cada vez.</p>
+    <div class="conexoes">${cons.map((x) => `<div class="conexao${x.id === cfgBase ? ' sel' : ''}">
+      <span class="cx-nome"><b>${esc(x.nome)}</b> <span class="peq ${x.configurada ? 'verde' : 'mut'}">${x.configurada ? '● pronta' : '○ sem conexão'}</span>${x.id === '1' ? ' <span class="peq mut">principal</span>' : ''}</span>
+      <span class="cx-bt"><button data-cx-cfg="${esc(x.id)}">${x.id === cfgBase ? 'Selecionada' : 'Selecionar'}</button></span></div>`).join('')}</div></section>
+  <section class="card" style="max-width:860px;margin:0 auto;width:100%">
+    <h2 style="margin-bottom:6px">Conectar ao banco do ATIVO — ${esc(nomeB)}</h2>
+    ${!pl.temConexao ? `<div class="aviso-cx">Nenhuma conexão do Parallello ligada a esta base. ${esc(pl.mensagem)} Depois de cadastrar, feche a aba do painel e abra de novo.</div>`
+      : pl.windows ? '<div class="erro">Esta conexão do Parallello usa a autenticação do Windows. O painel precisa de usuário e senha do SQL Server: ajuste a conexão no Parallello.</div>'
+      : `<div class="pauta"><div><b>Servidor</b>${esc(b.servidor || '')}${b.porta ? `, porta ${esc(b.porta)}` : ''}</div><div><b>Banco</b>${esc(b.banco || '')}</div><div><b>Usuário</b>${esc(b.usuario || '')}</div></div>
+    <p class="mut" style="margin:12px 0 0">Clique em Conectar para o painel achar as tabelas e entender as operações de venda deste banco.</p>
+    <button class="pri" id="bConectar" style="margin-top:18px;width:100%;padding:12px;font-size:15px">Conectar</button>`}
+    <div id="msgCon" style="margin-top:14px"></div>
+    <p class="peq mut" style="margin:14px 0 0">O painel só lê o banco, nunca altera nada.</p></section>` : null;
+  C.innerHTML = (cardsConexao ? cardsConexao + `
+    <section class="card" id="cardFiltros" style="max-width:860px;margin:0 auto 24px;width:100%"><div class="carregando">Lendo os tipos do cadastro…</div></section>
+    <section class="card" id="cardFabSel" style="max-width:860px;margin:0 auto 24px;width:100%"><div class="carregando">Lendo os fabricantes…</div></section>` : '') || `<section class="card" id="cardBases" style="max-width:860px;margin:8px auto 0;width:100%">
     <h2 style="margin-bottom:6px">Bancos de dados (conexões)</h2>
     <p class="mut" style="margin:0 0 12px">Cada conexão é um banco do ATIVO. Com duas ou mais conectadas, o cabeçalho ganha o filtro <b>Base</b>: <b>Todas (juntas)</b> ou uma de cada vez.
       Juntas, o mesmo cliente é reconhecido pelo <b>CNPJ/CPF (NroInsc)</b> e o mesmo vendedor pelo <b>CPF</b> do cadastro de pessoal, mesmo com códigos diferentes.</p>
@@ -897,20 +915,22 @@ async function telaConfig() {
     <section class="card" id="cardFiltros" style="max-width:860px;margin:0 auto 24px;width:100%"><div class="carregando">Lendo os tipos do cadastro…</div></section>
     <section class="card" id="cardFabSel" style="max-width:860px;margin:0 auto 24px;width:100%"><div class="carregando">Lendo os fabricantes…</div></section>`;
   desenharFiltros(); desenharFabSel();
-  ligarConexoes();
+  if (pl) document.querySelectorAll('[data-cx-cfg]').forEach((bt) => { bt.onclick = () => { cfgBase = bt.dataset.cxCfg; telaConfig(); }; });
+  else ligarConexoes();
   C.insertAdjacentHTML('beforeend', '<section class="card" id="cardAvisos" style="max-width:860px;margin:0 auto 24px;width:100%"></section><section class="card" id="cardUsuarios" style="max-width:860px;margin:0 auto 24px;width:100%"></section>');
   desenharAvisos(); if (typeof desenharUsuarios === 'function') desenharUsuarios();
   C.insertAdjacentHTML('beforeend', '<section class="card" id="cardMargem" style="max-width:860px;margin:0 auto 24px;width:100%"></section><section class="card" id="cardWhats" style="max-width:860px;margin:0 auto 24px;width:100%"></section>'); desenharMargemCfg(); desenharWhats();
   C.insertAdjacentHTML('beforeend', '<section class="card" id="cardOcultos" style="max-width:860px;margin:0 auto 24px;width:100%"></section>'); desenharOcultos();
   C.insertAdjacentHTML('beforeend', '<section class="card" id="cardAssist" style="max-width:860px;margin:0 auto 24px;width:100%"></section>'); desenharAssistCfg();
   const NOMES = { pedidos: 'Pedidos', vendas: 'Pedidos de venda faturados', itens: 'Itens dos pedidos', clientes: 'Clientes', vendedores: 'Vendedores', produtos: 'Produtos', receber: 'Contas a receber' };
-  $('cSen').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') $('bConectar').click(); });
-  $('bConectar').onclick = async () => {
+  if ($('cSen')) $('cSen').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') $('bConectar').click(); });
+  if ($('bConectar')) $('bConectar').onclick = async () => {
     const bt = $('bConectar'); bt.disabled = true; bt.textContent = 'Conectando…';
     $('msgCon').innerHTML = '<span class="mut">Conectando e conferindo os dados (pode levar alguns segundos)…</span>';
     try {
-      const r = await api('config' + qb(), { conectar: true, banco: { servidor: $('cServ').value, banco: $('cBanco').value, usuario: $('cUsu').value, senha: $('cSen').value, porta: $('cPorta').value } });
-      $('cSen').value = '';
+      const r = await api('config' + qb(), pl ? { conectar: true }
+        : { conectar: true, banco: { servidor: $('cServ').value, banco: $('cBanco').value, usuario: $('cUsu').value, senha: $('cSen').value, porta: $('cPorta').value } });
+      if ($('cSen')) $('cSen').value = '';
       if (!r.ok) { $('msgCon').innerHTML = `<div class="erro">${esc(r.erro)}</div>`; return; }
       const d = r.diag || {};
       const prob = Object.keys(NOMES).filter((k) => !d[k] || !d[k].ok || !d[k].n);

@@ -78,9 +78,9 @@ export const CAMPOS_METAS: Def[] = [
   { chave: 'Meta de recebimento do mês (R$)', padrao: '0', ajuda: 'Meta da carteira inteira. 0 = sem meta. Só números (ex.: 500000 ou 500000.50).' },
   { chave: 'Metas por empresa', padrao: '', ajuda: 'Opcional. Formato EMPRESA=valor separado por ponto e vírgula, com o nome reduzido de cada base. Ex.: COMERCIO=300000; INDUSTRIA=200000' },
   { chave: 'Meta de ligações por dia (por operador)', padrao: '40', ajuda: 'Quantas ligações cada operador deve registrar por dia. 0 = sem meta.' },
-  { chave: 'Metas de ligações por operador', padrao: '', ajuda: 'Opcional, para quem tem meta diferente. Formato NOME=quantidade; NOME=quantidade. Ex.: THIAGO ALVES=50; CARLA=30' },
+  { chave: 'Metas de ligações por operador', padrao: '', ajuda: 'Opcional, para quem tem meta diferente. Formato NOME=quantidade; NOME=quantidade. Ex.: MARIA SILVA=50; CARLA=30' },
   { chave: 'Meta de recuperação por operador (R$ no mês)', padrao: '0', ajuda: 'Quanto cada operador deve recuperar no mês (pagamentos de títulos que ele cobrou). 0 = sem meta individual.' },
-  { chave: 'Metas de recuperação por operador', padrao: '', ajuda: 'Opcional, para quem tem meta diferente. Formato NOME=valor; NOME=valor. Ex.: THIAGO ALVES=80000; CARLA=50000' },
+  { chave: 'Metas de recuperação por operador', padrao: '', ajuda: 'Opcional, para quem tem meta diferente. Formato NOME=valor; NOME=valor. Ex.: MARIA SILVA=80000; CARLA=50000' },
   { chave: 'Trabalha aos sábados', padrao: 'NÃO', opcoes: SIM_NAO, ajuda: 'Usado para calcular quanto falta receber por dia útil.' },
   { chave: 'Códigos de promessa de pagamento', padrao: '15,18', ajuda: 'Códigos do resultado de contato que contam como promessa. A data prometida é a "Próxima cobrança" do registro.' },
   { chave: 'Tolerância da promessa (dias)', padrao: '1', ajuda: 'Dias depois da data prometida em que o pagamento ainda conta como promessa cumprida.' },
@@ -185,7 +185,7 @@ export function validarConfiguracoes(fin: Record<string, string>, dist: Record<s
     }
     const ml = (metas['Metas de ligações por operador'] ?? '').trim();
     if (ml && !ml.split(';').map((x) => x.trim()).filter(Boolean).every((x) => /^[^=]+=\s*\d{1,4}$/.test(x))) {
-      return 'Metas de ligações por operador: use o formato NOME=quantidade; NOME=quantidade (ex.: THIAGO ALVES=50; CARLA=30).';
+      return 'Metas de ligações por operador: use o formato NOME=quantidade; NOME=quantidade (ex.: MARIA SILVA=50; CARLA=30).';
     }
     const cods = (metas['Códigos de promessa de pagamento'] ?? '').trim();
     if (cods && !/^\d{1,2}(\s*,\s*\d{1,2})*$/.test(cods)) return 'Códigos de promessa: use números separados por vírgula (ex.: 15,18).';

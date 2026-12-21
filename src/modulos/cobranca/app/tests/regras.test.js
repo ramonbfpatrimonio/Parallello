@@ -58,11 +58,11 @@ test('CRC16 do PIX confere com o exemplo do Banco Central', () => {
 });
 
 test('PIX copia e cola: chave celular, valor e CRC', () => {
-  const cfg = { 'Chave PIX': '(92) 98131-9638', 'Tipo da chave PIX': 'CELULAR', Titular: 'Hagé Indústria', 'Cidade do PIX': 'Manaus' };
+  const cfg = { 'Chave PIX': '(92) 99999-0000', 'Tipo da chave PIX': 'CELULAR', Titular: 'Lojã Exemplo SA', 'Cidade do PIX': 'Manaus' };
   const pix = r.gerarPixCopiaCola(cfg, 150.5);
-  assert.ok(pix.includes('0114+5592981319638'));
+  assert.ok(pix.includes('0114+5592999990000'));
   assert.ok(pix.includes('5406150.50'));
-  assert.ok(pix.includes('5914HAGE INDUSTRIA'));
+  assert.ok(pix.includes('5915LOJA EXEMPLO SA'));
   assert.ok(pix.includes('6006MANAUS'));
   assert.equal(r.crc16Pix(pix.slice(0, -4)), pix.slice(-4));
 });
@@ -312,8 +312,8 @@ test('acordo cancelado depois do último registro: não conta mais como acordo (
   const entrada = {
     titulos: [linhaCR('8', 'VITORIA', 'A1', dias(-40), 500), linhaCR('9', 'ASSAI', 'B1', dias(-40), 700)],
     histErp: new Map([
-      ['00008', { ultimaData: reg, usuario: 'THIAGO', situacao: 'ACORDO', proxContato: null }],
-      ['00009', { ultimaData: reg, usuario: 'THIAGO', situacao: 'ACORDO', proxContato: null }],
+      ['00008', { ultimaData: reg, usuario: 'MARIA', situacao: 'ACORDO', proxContato: null }],
+      ['00009', { ultimaData: reg, usuario: 'MARIA', situacao: 'ACORDO', proxContato: null }],
     ]),
     histLocal: [
       { id: 1, dataHora: reg, cod: '00008', doc: 'A1', obs: '', proxima: '', dataPrevista: null, horaPrevista: '', situacao: 'ACORDO', tipo: 'REGISTRO' },
@@ -362,8 +362,8 @@ test('agenda: direcionado passa o agendamento para o operador que recebeu', () =
 });
 
 test('agenda: reagendamento sem vencimento vale para o título já visto e mantém o dono', () => {
-  const h = [linha(1, 'REGISTRO', 'THIAGO', dias(-1)), linha(2, 'AGENDA', 'SUPERVISOR', HOJE, { venc: '' })];
-  const r = ag.agendamentosDoDia(h, HOJE, 'THIAGO');
+  const h = [linha(1, 'REGISTRO', 'MARIA', dias(-1)), linha(2, 'AGENDA', 'SUPERVISOR', HOJE, { venc: '' })];
+  const r = ag.agendamentosDoDia(h, HOJE, 'MARIA');
   assert.equal(r.length, 1);
   assert.equal(r[0].chave, '011222-B/B#2026-09-24');
 });

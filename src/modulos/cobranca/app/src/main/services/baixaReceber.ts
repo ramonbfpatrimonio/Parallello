@@ -254,7 +254,7 @@ export async function baixarNoErp(itens: ItemBaixa[]): Promise<string> {
     if (!caixa.movimento) throw new Error(`Não achei a tabela de movimento do caixa/banco da empresa ${nomeBase}: ${caixa.aviso}. Nada foi gravado.`);
     if (!caixa.baixas || !caixa.baixasNome) throw new Error(`Não achei a tabela de baixas do ERP da empresa ${nomeBase} (colunas NroBaixa, TipoRec, DataPag, Valor, DataBaixa, NroLanc, RowId): ${caixa.aviso}. Nada foi gravado.`);
     if (!caixa.colNroBaixa) throw new Error(`O Contas Recebidas da empresa ${nomeBase} não tem a coluna NroBaixa (que liga o título à baixa). Nada foi gravado.`);
-    // dinheiro entrando no caixa/banco: o ERP lança como D (débito na conta do caixa/banco), confirmado pelo Thiago
+    // dinheiro entrando no caixa/banco: o ERP lança como D (débito na conta do caixa/banco), confirmado no ERP
     const tipoEntrada = 'D';
     estrutura.set(b, { rec: await colunasGravaveis(b, 'Contas Recebidas'), abe: await colunasGravaveis(b, 'Contas a Receber'), caixa, formas: await formasErp(b), tipoEntrada,
       bx: await colunasGravaveis(b, caixa.baixasNome) });
