@@ -11,6 +11,9 @@ const ouvir = (canal) => (fn) => {
 contextBridge.exposeInMainWorld('parallello', {
   estado: () => chamar('estado'),
   abrir: (id, opcoes) => chamar('abrir', id, opcoes), // { nova: true } = outra aba do mesmo sistema
+  vitrine: () => chamar('vitrine'), // posters da tela de login
+  vitrineTodos: () => chamar('vitrine:todos'),
+  salvarVitrine: (lista) => chamar('vitrine:salvar', lista),
   mostrar: (id) => chamar('mostrar', id),
   fechar: (id) => chamar('fechar', id),
   cobrir: (sim) => chamar('cobrir', sim),

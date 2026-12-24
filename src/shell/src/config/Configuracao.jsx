@@ -5,6 +5,7 @@ import { Empresas } from './Empresas.jsx'
 import { Cobranca } from './Cobranca.jsx'
 import { Eventos } from './Eventos.jsx'
 import { Geral } from './Geral.jsx'
+import { TelaLogin } from './TelaLogin.jsx'
 
 const api = () => window.parallello
 
@@ -20,6 +21,7 @@ export function Configuracao({ sessao, avisar }) {
     { id: 'cobranca', nome: 'Cobrança', mostrar: sessao.ehSuper },
     { id: 'eventos', nome: 'Eventos do sistema', mostrar: true },
     { id: 'geral', nome: 'Geral', mostrar: true },
+    { id: 'login', nome: 'Tela de login', mostrar: sessao.ehSuper },
   ].filter((a) => a.mostrar)
   const [aba, setAba] = useState('conexao')
 
@@ -50,6 +52,7 @@ export function Configuracao({ sessao, avisar }) {
         {aba === 'cobranca' && sessao.ehSuper && <Cobranca avisar={avisar} />}
         {aba === 'eventos' && <Eventos sessao={sessao} avisar={avisar} />}
         {aba === 'geral' && <Geral avisar={avisar} />}
+        {aba === 'login' && sessao.ehSuper && <TelaLogin avisar={avisar} />}
       </div>
     </main>
   )

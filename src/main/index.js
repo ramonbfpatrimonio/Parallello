@@ -674,6 +674,49 @@ canal('atualizacao:baixar', () => atualizacao.baixar());
 canal('atualizacao:instalar', () => atualizacao.instalar());
 canal('abrirPastaDados', () => shell.openPath(app.getPath('userData')));
 // Configuração geral (tempo de tela sem uso): qualquer um lê; só altera com a configuração liberada (senha master)
+// posters da tela de login (Configuração > Tela de login): vêm da nuvem, com cópia neste computador
+// para a tela de login funcionar sem internet
+const arqVitrine = () => path.join(app.getPath('userData'), 'vitrine.json');
+function lerVitrineLocal() {
+  try {
+    return JSON.parse(fs.readFileSync(arqVitrine(), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+function gravarVitrineLocal(lista) {
+  try {
+    fs.writeFileSync(arqVitrine(), JSON.stringify(lista));
+  } catch (e) {
+    console.warn('[parallello] posters da tela de login:', e.message);
+  }
+}
+canal('vitrine', async () => {
+  try {
+    const lista = await Promise.race([nuvem.vitrine(), new Promise((_, nao) => setTimeout(() => nao(new Error('tempo')), 5000))]);
+    gravarVitrineLocal(lista);
+    return lista;
+  } catch {
+    return lerVitrineLocal(); // sem internet: a última lista que veio (ou nada = posters padrão)
+  }
+});
+function exigirSuper() {
+  sessao.exigirConfig();
+  if (!sessao.publico().ehSuper) throw new Error('Só o administrador master altera a tela de login.');
+}
+canal('vitrine:todos', async () => {
+  exigirSuper();
+  return nuvem.vitrine({ todos: true });
+});
+canal('vitrine:salvar', async (lista) => {
+  exigirSuper();
+  if (!Array.isArray(lista)) throw new Error('Lista inválida.');
+  await nuvem.salvarVitrine(lista);
+  const ativos = await nuvem.vitrine();
+  gravarVitrineLocal(ativos);
+  return ativos;
+});
+
 canal('config:geral', () => lerConfigGeral());
 canal('config:geral:salvar', (d) => {
   sessao.exigirConfig();

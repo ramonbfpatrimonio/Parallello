@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { Vitrine, POSTERS_PADRAO } from './Vitrine.jsx'
 import { Eye, EyeOff } from 'lucide-react'
 import marca from './assets/marca.svg'
 import { mensagem } from './util.js'
@@ -11,6 +12,13 @@ export function Login({ ultimoUsuario, versao }) {
   const [verSenha, setVerSenha] = useState(false)
   const [erro, setErro] = useState('')
   const [entrando, setEntrando] = useState(false)
+  // posters do carrossel: os da Configuração > Tela de login (nuvem, com cópia local); sem nenhum, os padrão
+  const [posters, setPosters] = useState(null)
+  useEffect(() => {
+    let vivo = true
+    api().vitrine?.().then((l) => { if (vivo && Array.isArray(l) && l.length) setPosters(l) }).catch(() => {})
+    return () => { vivo = false }
+  }, [])
 
   async function entrar(e) {
     e.preventDefault()
@@ -29,9 +37,6 @@ export function Login({ ultimoUsuario, versao }) {
 
   return (
     <main className="login">
-      <section className="login-marca" aria-hidden="true">
-        <img src={marca} alt="" className="login-barras" />
-      </section>
       <section className="login-lado">
         <form className="login-form" onSubmit={entrar}>
           <div className="login-nome">
@@ -80,6 +85,7 @@ export function Login({ ultimoUsuario, versao }) {
         </form>
         <p className="login-rodape">Parallello {versao}</p>
       </section>
+      <Vitrine posters={posters ?? POSTERS_PADRAO} />
     </main>
   )
 }

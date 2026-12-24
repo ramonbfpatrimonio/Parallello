@@ -234,6 +234,29 @@ export async function alterarEmpresa(id, d) {
   await ou(sb().from('empresas').update(permitido).eq('id', id))
 }
 
+// ---------------------------------------------------------------- posters da tela de login
+/** Posters ativos, em ordem (funciona antes do login: a tabela é de leitura pública). */
+export async function vitrine({ todos = false } = {}) {
+  let q = sb().from('vitrine_login').select('id, ordem, titulo, texto, imagem, icones, ativo').order('ordem').order('id')
+  if (!todos) q = q.eq('ativo', true)
+  return (await ou(q)) ?? []
+}
+/** Troca a lista inteira de posters (só o super administrador). */
+export async function salvarVitrine(lista) {
+  const atuais = (await ou(sb().from('vitrine_login').select('id'))) ?? []
+  const linhas = lista.map((p, i) => ({
+    ordem: i,
+    titulo: String(p.titulo ?? '').slice(0, 160),
+    texto: String(p.texto ?? '').slice(0, 600),
+    imagem: p.imagem || null,
+    icones: Array.isArray(p.icones) ? p.icones.map(String).slice(0, 9) : [],
+    ativo: p.ativo !== false,
+    atualizado_em: new Date().toISOString(),
+  }))
+  if (linhas.length) await ou(sb().from('vitrine_login').insert(linhas))
+  if (atuais.length) await ou(sb().from('vitrine_login').delete().in('id', atuais.map((x) => x.id)))
+}
+
 // ---------------------------------------------------------------- cobrança da licença
 export async function configCobranca() {
   const c = await ou(sb().from('config_cobranca').select('dias_aviso, dias_tolerancia, contato').eq('id', 1).maybeSingle())
