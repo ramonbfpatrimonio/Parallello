@@ -3,6 +3,24 @@
 // ============================================================
 import * as sql from 'mssql';
 import type { ConfigBanco } from '../shared/types';
+import * as fs from 'fs';
+import * as path from 'path';
+
+/** Consulta que passou de 3 s: vai para dados\\logs\\sql-lento-AAAAMMDD.log (para achar o que está lento). */
+function registrarSqlLento(texto: string, ms: number): void {
+  try {
+    const d = new Date();
+    const dir = path.join(process.env.COBRANCA_DADOS || path.join(__dirname, '..', '..', 'dados'), 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    const sqlCurto = texto.replace(/\s+/g, ' ').trim().slice(0, 400);
+    fs.appendFileSync(path.join(dir, `sql-lento-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.log`),
+      `${d.toLocaleString('pt-BR')} ${(ms / 1000).toFixed(1)} s | ${sqlCurto}\r\n`);
+  } catch { /* log não impede o sistema */ }
+}
+async function medir<R>(texto: string, fn: () => Promise<R>): Promise<R> {
+  const t0 = Date.now();
+  try { return await fn(); } finally { const ms = Date.now() - t0; if (ms > 3000) registrarSqlLento(texto, ms); }
+}
 
 let pool: sql.ConnectionPool | null = null;
 
@@ -31,7 +49,7 @@ export function montarConfig(c: ConfigBanco & { senha: string; criptografar?: bo
     password: c.senha,
     connectionTimeout: timeoutSeg * 1000,
     requestTimeout: 120000,
-    pool: { max: 10, min: 0, idleTimeoutMillis: 60000 },
+    pool: { max: 25, min: 0, idleTimeoutMillis: 60000 },
     options: {
       instanceName,
       encrypt: !!c.criptografar, // conexão do Parallello com "criptografar" marcado
@@ -90,14 +108,30 @@ function preparar(req: sql.Request, params?: Params): sql.Request {
   return req;
 }
 
+// Quando este servidor edita ou apaga registros do histórico de cobrança, o painel confere o histórico em memória na hora.
+let histMudouEm = 0;
+const RE_HIST = /Cob_Historico/i, RE_MUDA = /\b(UPDATE|DELETE|MERGE|TRUNCATE)\b/i;
+const RE_TIT = /Contas a Receber|Contas Recebidas|Cob_ErpReceber|Cob_ErpRecebidas/i, RE_GRAVA = /\b(INSERT|UPDATE|DELETE|MERGE)\b/i;
+let titulosMudouEm = 0;
+function marcarHist(texto: string): void {
+  if (RE_HIST.test(texto) && RE_MUDA.test(texto)) histMudouEm = Date.now();
+  if (RE_TIT.test(texto) && RE_GRAVA.test(texto) && !/Cob_TitulosAbertos/i.test(texto)) titulosMudouEm = Date.now();
+}
+/** Momento (ms) da última gravação em títulos (baixa, alteração) feita por este servidor. */
+export function titulosAlteradosEm(): number { return titulosMudouEm; }
+/** Momento (ms) da última edição/exclusão no histórico de cobrança feita por este servidor. */
+export function histAlteradoEm(): number { return histMudouEm; }
+
 /** Executa uma consulta e devolve as linhas. Use @nome no SQL e passe { nome: valor }. */
 export async function consultar<T = Record<string, unknown>>(texto: string, params?: Params): Promise<T[]> {
-  const r = await preparar(obterPool().request(), params).query(texto);
+  marcarHist(texto);
+  const r = await medir(texto, () => preparar(obterPool().request(), params).query(texto));
   return (r.recordset ?? []) as T[];
 }
 
 export async function executar(texto: string, params?: Params): Promise<number> {
-  const r = await preparar(obterPool().request(), params).query(texto);
+  marcarHist(texto);
+  const r = await medir(texto, () => preparar(obterPool().request(), params).query(texto));
   return r.rowsAffected.reduce((a, b) => a + b, 0);
 }
 
@@ -130,10 +164,12 @@ export async function transacao<R>(fn: (tx: Tx) => Promise<R>): Promise<R> {
   await t.begin();
   const tx: Tx = {
     async consultar<T>(texto: string, params?: Params) {
+      marcarHist(texto);
       const r = await preparar(new sql.Request(t), params).query(texto);
       return (r.recordset ?? []) as T[];
     },
     async executar(texto: string, params?: Params) {
+      marcarHist(texto);
       const r = await preparar(new sql.Request(t), params).query(texto);
       return r.rowsAffected.reduce((a, b) => a + b, 0);
     },
@@ -173,17 +209,6 @@ CREATE TABLE dbo.Cob_Usuarios (
   CriadoEm DATETIME NOT NULL CONSTRAINT DF_CobUsu_Criado DEFAULT GETDATE(),
   AlteradoEm DATETIME NULL,
   CONSTRAINT UX_CobUsu_Nome UNIQUE (Nome)
-);
-
--- chave unificada de cada cliente do ERP (mesmo CPF/CNPJ em bases diferentes = um cliente só),
--- calculada de tempos em tempos para as consultas não refazerem a unificação toda vez (ver erp.ts)
-IF OBJECT_ID('dbo.Cob_CacheChaves') IS NULL
-CREATE TABLE dbo.Cob_CacheChaves (
-  Ordem INT NOT NULL,
-  CodigoErp NVARCHAR(30) NOT NULL,
-  Chave NVARCHAR(100) NOT NULL,
-  NomeChave NVARCHAR(200) NULL,
-  CONSTRAINT PK_Cob_CacheChaves PRIMARY KEY (Ordem, CodigoErp)
 );
 
 IF OBJECT_ID('dbo.Cob_Config') IS NULL

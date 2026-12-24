@@ -22,7 +22,7 @@ module.exports = function criarModulo(ctx) {
     console.warn('[cobranca] não deu para aproveitar a configuração do programa Cobrança:', e.message);
   }
 
-  return criarServidorLocal({
+  const servidor = criarServidorLocal({
     nome: 'Cobrança',
     arquivo: noBuild('cobranca', 'dist', 'main', 'servidor.js'),
     saude: 'saude',
@@ -36,4 +36,8 @@ module.exports = function criarModulo(ctx) {
       COBRANCA_DADOS: ctx.pastaDados, // config.json (banco), chave e logs
     }),
   });
+  // cada aba do Parallello abre com sessão própria (login próprio), como a "Nova janela" da Cobrança:
+  // assim abrir outra aba não encerra o login das que já estão abertas
+  servidor.sufixoAba = '#outro-usuario';
+  return servidor;
 };

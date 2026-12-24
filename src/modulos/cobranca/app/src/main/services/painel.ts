@@ -5,7 +5,7 @@ import { concluirTarefasAutomatico, travaTarefaLigada } from './tarefas';
 import { agendamentosDoDia } from '../core/agenda';
 import { anotarNotas } from './notas';
 import { anotarContatos } from './contatos';
-import { consultar, docHist } from '../db';
+import { consultar, docHist, histAlteradoEm } from '../db';
 import type { LembreteDia } from '../../shared/types';
 import type {
   ClienteCarteira, ClientePainel, Filtro, KpisBase, KpisOperador, KpisPainel, ResultadoPainel,
@@ -27,7 +27,6 @@ import { lerConfiguracao, metaLigacoes } from './configuracoes';
 import { EXPR_RECEBIDO, basesErp, sqlClientes, sqlDocsAbertos, sqlReceber, sqlRecebidas } from '../erp';
 import { situacoesAtivas } from './cadastros';
 import { empresasPermitidas, exigirSessao } from './usuarios';
-import { memo } from '../memo';
 
 async function sqlTitulos(): Promise<string> {
   return `
@@ -58,17 +57,6 @@ function paraLinhaCR(r: RowCR): LinhaCR {
 }
 
 export async function lerTitulos(where = '', params?: Record<string, unknown>): Promise<LinhaCR[]> {
-  // a carteira inteira é lida uma vez e vale por 60 segundos (várias telas pedem ao mesmo tempo)
-  if (!where) return memo('titulos', 60_000, async () => {
-    const t0 = Date.now();
-    const r = await lerTitulosDoBanco('', params);
-    const s = (Date.now() - t0) / 1000;
-    if (s > 2) console.log(`[tempo] carteira lida do ERP em ${s.toFixed(1)} s (${r.length} títulos)`);
-    return r;
-  });
-  return lerTitulosDoBanco(where, params);
-}
-async function lerTitulosDoBanco(where: string, params?: Record<string, unknown>): Promise<LinhaCR[]> {
   const [r, vend] = await Promise.all([
     consultar<RowCR>(`${await sqlTitulos()} ${where} ORDER BY V.[Nome_Fanta] ASC, V.[Codigo], V.[DataVen] ASC, V.[Ordem]`, params),
     mapaVendedores(),
@@ -86,25 +74,25 @@ async function lerTitulosDoBanco(where: string, params?: Record<string, unknown>
  * Último registro de cobrança de cada cliente, lido do histórico do próprio
  * sistema (dbo.Cob_Historico). A tabela HistoricoCobrancas do ERP não é mais usada.
  */
-export function lerHistErp(): Promise<Map<string, HistErpCliente>> {
-  return memo('histErp', 30_000, lerHistErpDoBanco);
-}
-async function lerHistErpDoBanco(): Promise<Map<string, HistErpCliente>> {
-  const r = await consultar<{ CodCliente: string; DataHora: Date | null; DataPrevista: Date | null; Usuario: string; Situacao: string }>(`
-    SELECT CodCliente, DataHora, DataPrevista, Usuario, Situacao FROM (
-      SELECT H.CodCliente, H.DataHora, H.DataPrevista, H.Usuario, H.Situacao,
-             ROW_NUMBER() OVER (PARTITION BY H.CodCliente ORDER BY H.DataHora DESC, H.Id DESC) AS rn
-      FROM dbo.Cob_Historico H
-      WHERE H.Tipo = 'REGISTRO' AND ISNULL(H.CodCliente, '') <> ''
-    ) x WHERE rn = 1`);
+export async function lerHistErp(): Promise<Map<string, HistErpCliente>> {
+  // Antes: um ROW_NUMBER() sobre a tabela inteira a cada abertura do painel. Agora usa o histórico
+  // que já fica em memória (lerHistLocal só busca no banco os registros novos).
+  const linhas = await lerHistLocal();
+  const ult = new Map<string, LinhaHistLocal>();
+  for (const l of linhas) {
+    if (l.tipo !== 'REGISTRO' || !String(l.cod ?? '').trim()) continue;
+    const k = codPadrao(l.cod), a = ult.get(k);
+    const t = l.dataHora ? l.dataHora.getTime() : -Infinity, ta = a && a.dataHora ? a.dataHora.getTime() : -Infinity;
+    if (!a || t > ta || (t === ta && l.id > a.id)) ult.set(k, l);
+  }
   const m = new Map<string, HistErpCliente>();
-  for (const l of r) {
-    m.set(codPadrao(l.CodCliente), {
-      ultimaData: l.DataHora ? new Date(l.DataHora) : null,
-      usuario: txt(l.Usuario).trim(),
+  for (const [k, l] of ult) {
+    m.set(k, {
+      ultimaData: l.dataHora,
+      usuario: txt(l.usuario).trim(),
       // "ACORDO (3)" -> "ACORDO"
-      situacao: txt(l.Situacao).replace(/\s*\([^)]*\)\s*$/, '').trim(),
-      proxContato: l.DataPrevista ? new Date(l.DataPrevista) : null,
+      situacao: txt(l.situacao).replace(/\s*\([^)]*\)\s*$/, '').trim(),
+      proxContato: l.dataPrevista,
     });
   }
   return m;
@@ -130,7 +118,7 @@ const paraHist = (l: RowHist): LinhaHistLocal => ({
   obs: txt(l.Obs), proxima: txt(l.Proxima), dataPrevista: l.DataPrevista ? new Date(l.DataPrevista) : null,
   horaPrevista: txt(l.HoraPrevista), situacao: txt(l.Situacao), tipo: txt(l.Tipo) || 'REGISTRO', resultado: txt(l.Resultado), usuario: txt(l.Usuario),
 });
-let cacheHist: { linhas: LinhaHistLocal[]; ultimoId: number; assinatura: string } | null = null;
+let cacheHist: { linhas: LinhaHistLocal[]; ultimoId: number; idAssinado: number; assinatura: string } | null = null;
 let lendoHist: Promise<LinhaHistLocal[]> | null = null;
 
 async function assinaturaHist(id: number): Promise<string> {
@@ -138,19 +126,50 @@ async function assinaturaHist(id: number): Promise<string> {
   return `${r[0]?.N ?? 0}|${r[0]?.C ?? 0}`;
 }
 
+// A conferência completa (assinatura) passa pela tabela inteira: é feita no máximo a cada 30 s,
+// ou na hora se este servidor editou/apagou algum registro do histórico. No intervalo vêm só os registros novos.
+const CONFERIR_HIST_MS = 30000;
+let histConferidoEm = 0;
+let conferindoHist: Promise<void> | null = null;
 async function atualizarCacheHist(): Promise<LinhaHistLocal[]> {
-  if (cacheHist && await assinaturaHist(cacheHist.ultimoId) === cacheHist.assinatura) {
-    const novos = await consultar<RowHist>(`SELECT ${COLS_HIST} FROM dbo.Cob_Historico WHERE Id > @id ORDER BY Id`, { id: cacheHist.ultimoId });
-    if (novos.length) {
-      const ultimoId = novos[novos.length - 1].Id;
-      cacheHist = { linhas: [...cacheHist.linhas, ...novos.map(paraHist)], ultimoId, assinatura: await assinaturaHist(ultimoId) };
-    }
-    return cacheHist.linhas;
+  if (!cacheHist) return lerHistInteiro();
+  // a conferência (passa pela tabela inteira) roda em segundo plano: a tela não espera por ela
+  if ((Date.now() - histConferidoEm >= CONFERIR_HIST_MS || histAlteradoEm() >= histConferidoEm) && !conferindoHist) {
+    conferindoHist = conferirHist().catch((e) => { console.error('[histórico]', (e as Error).message); }).finally(() => { conferindoHist = null; });
   }
-  // primeira leitura, ou algo foi editado/apagado: lê tudo
+  // se este servidor editou o histórico, espera a conferência (para a tela mostrar a edição)
+  if (histAlteradoEm() >= histConferidoEm && conferindoHist) await conferindoHist;
+  const c = cacheHist;
+  if (!c) return lerHistInteiro();
+  const novos = await consultar<RowHist>(`SELECT ${COLS_HIST} FROM dbo.Cob_Historico WHERE Id > @id ORDER BY Id`, { id: c.ultimoId });
+  if (novos.length && cacheHist === c) cacheHist = { ...c, linhas: [...c.linhas, ...novos.map(paraHist)], ultimoId: novos[novos.length - 1].Id };
+  return (cacheHist ?? c).linhas;
+}
+
+async function conferirHist(): Promise<void> {
+  const agora = Date.now();
+  const c = cacheHist;
+  if (!c) return;
+  if (await assinaturaHist(c.idAssinado) === c.assinatura) {
+    // até idAssinado nada mudou; os registros depois dele são relidos (podem ter sido editados nesse meio tempo)
+    const ate = c.idAssinado;
+    const novos = await consultar<RowHist>(`SELECT ${COLS_HIST} FROM dbo.Cob_Historico WHERE Id > @id ORDER BY Id`, { id: ate });
+    const ultimoId = novos.length ? novos[novos.length - 1].Id : ate;
+    const base = cacheHist ?? c;
+    const linhas = base.linhas.filter((l) => l.id <= ate);
+    for (const n of novos) linhas.push(paraHist(n));
+    cacheHist = { linhas, ultimoId, idAssinado: ultimoId, assinatura: await assinaturaHist(ultimoId) };
+    histConferidoEm = agora;
+    return;
+  }
+  await lerHistInteiro(agora);   // algo foi editado/apagado: lê tudo
+}
+
+async function lerHistInteiro(agora = Date.now()): Promise<LinhaHistLocal[]> {
   const r = await consultar<RowHist>(`SELECT ${COLS_HIST} FROM dbo.Cob_Historico ORDER BY Id`);
   const ultimoId = r.length ? r[r.length - 1].Id : 0;
-  cacheHist = { linhas: r.map(paraHist), ultimoId, assinatura: await assinaturaHist(ultimoId) };
+  cacheHist = { linhas: r.map(paraHist), ultimoId, idAssinado: ultimoId, assinatura: await assinaturaHist(ultimoId) };
+  histConferidoEm = agora;
   return cacheHist.linhas;
 }
 
@@ -166,7 +185,48 @@ export async function lerHistLocal(): Promise<LinhaHistLocal[]> {
 }
 
 /** Para a troca de banco: esquece o histórico em memória. */
-export function esquecerHistLocal(): void { cacheHist = null; }
+export function esquecerHistLocal(): void { cacheHist = null; cacheTitulos = null; }
+
+// ---------- títulos em aberto (consulta mais pesada do painel) ----------
+// As telas usam a leitura que está em memória e não esperam o banco: com mais de 20 s, ela é refeita
+// em segundo plano (a próxima tela já pega a nova). Só espera se não houver leitura ou se ela tiver mais de 10 min.
+const TITULOS_MS = 20000, TITULOS_MAX_MS = 10 * 60000;
+let cacheTitulos: { em: number; lista: LinhaCR[] } | null = null;
+let lendoTitulos: Promise<LinhaCR[]> | null = null;
+function lerTitulosAgora(): Promise<LinhaCR[]> {
+  if (!lendoTitulos) {
+    lendoTitulos = lerTitulos()
+      .then((lista) => { cacheTitulos = { em: Date.now(), lista }; return lista; })
+      .finally(() => { lendoTitulos = null; });
+  }
+  return lendoTitulos;
+}
+async function titulosEmAberto(): Promise<LinhaCR[]> {
+  const c = cacheTitulos, idade = c ? Date.now() - c.em : Infinity;
+  if (c && idade < TITULOS_MS) return c.lista;
+  if (c && idade < TITULOS_MAX_MS) { void lerTitulosAgora().catch(() => undefined); return c.lista; }
+  return lerTitulosAgora();
+}
+
+/** Códigos (padronizados) dos clientes com título em aberto, da mesma leitura do painel. */
+export async function codigosEmAberto(): Promise<Set<string>> {
+  return new Set((await titulosEmAberto()).map((t) => codPadrao(t.codigo)));
+}
+
+/** Deixa pronto o que o painel usa (histórico e títulos): chamado ao ligar o servidor e no login. */
+let timerAquecer: NodeJS.Timeout | null = null;
+export function preaquecerPainel(): void {
+  void lerHistLocal().catch(() => undefined);
+  void titulosEmAberto().catch(() => undefined);
+  // mantém os dados em memória sempre recentes, mesmo sem ninguém na tela
+  if (!timerAquecer) {
+    timerAquecer = setInterval(() => {
+      void lerHistLocal().catch(() => undefined);
+      void lerTitulosAgora().catch(() => undefined);
+    }, 45000);
+    timerAquecer.unref();
+  }
+}
 
 export async function lerTarefasPendentes(): Promise<Map<string, string>> {
   const r = await consultar<{ CodCliente: string; Operador: string }>(
@@ -177,14 +237,15 @@ export async function lerTarefasPendentes(): Promise<Map<string, string>> {
 }
 
 export async function lerEntrada(where = '', params?: Record<string, unknown>, opcoes: { incluirTerceirizados?: boolean } = {}): Promise<EntradaPainel> {
-  const [todos, histErp, histLocal, tarefasPendentes, perm, terc] = await Promise.all([
-    lerTitulos(where, params), lerHistErp(), lerHistLocal(), lerTarefasPendentes(), empresasPermitidas(),
+  const [todos, histErp, histLocal, tarefasPendentes, perm, terc, grupos, cancelados] = await Promise.all([
+    where ? lerTitulos(where, params) : titulosEmAberto().then((l) => l.map((t) => ({ ...t }))), lerHistErp(), lerHistLocal(), lerTarefasPendentes(), empresasPermitidas(),
     opcoes.incluirTerceirizados ? Promise.resolve(new Set<string>()) : codigosTerceirizados(),
+    gruposSituacao(), acordosCancelados(),
   ]);
   // usuário restrito a algumas empresas só enxerga os títulos delas;
   // clientes com assessoria/jurídico ficam fora da cobrança interna
   const titulos = todos.filter((t) => (!perm || perm.includes(String(t.base ?? '').toUpperCase())) && !terc.has(codPadrao(t.codigo)));
-  return { titulos, histErp, histLocal, tarefasPendentes, gruposSituacao: await gruposSituacao(), acordosCancelados: await acordosCancelados() };
+  return { titulos, histErp, histLocal, tarefasPendentes, gruposSituacao: grupos, acordosCancelados: cancelados };
 }
 
 /** Documentos de acordos cancelados e a data do cancelamento (o mais recente, se houver mais de um). */
@@ -239,10 +300,7 @@ async function docsEmAberto(docs: string[], abertos: string): Promise<Set<string
   return saida;
 }
 
-function indicadoresBanco(usuario?: string) {
-  return memo(`indicadores:${usuario ?? ''}`, 60_000, () => indicadoresBancoDoBanco(usuario));
-}
-async function indicadoresBancoDoBanco(usuario?: string) {
+async function indicadoresBanco(usuario?: string) {
   const [recebidas, abertos] = await Promise.all([sqlRecebidas(), sqlDocsAbertos()]);
   const [rec, prazo, cobrado, lig, hoje] = await Promise.all([
     consultar<{ TotalGeral: number; TotalMes: number; MesAnt: number }>(`
@@ -322,10 +380,7 @@ export function montarKpis(c: ContagensPainel, b: Awaited<ReturnType<typeof indi
 }
 
 /** Recebimentos e prazo médio separados por empresa (coluna Base das recebidas). */
-function indicadoresPorBase(): ReturnType<typeof indicadoresPorBaseDoBanco> {
-  return memo('indicadoresPorBase', 60_000, indicadoresPorBaseDoBanco);
-}
-async function indicadoresPorBaseDoBanco(): Promise<Map<string, { recebidoGeral: number; recebidoMes: number; recebidoMesAnt: number; prazoMedio: number; cobradoGeral: number; cobradoMes: number; recebidoHoje: number; recebidoHojeQtd: number }>> {
+async function indicadoresPorBase(): Promise<Map<string, { recebidoGeral: number; recebidoMes: number; recebidoMesAnt: number; prazoMedio: number; cobradoGeral: number; cobradoMes: number; recebidoHoje: number; recebidoHojeQtd: number }>> {
   const [recebidas, abertos] = await Promise.all([sqlRecebidas(), sqlDocsAbertos()]);
   const [rec, prazo, cobrado] = await Promise.all([
     consultar<{ Base: string; TotalGeral: number; TotalMes: number; Hoje: number; HojeQtd: number; MesAnt: number }>(`
@@ -414,8 +469,8 @@ async function empresasNaCarteira(): Promise<string[]> {
 }
 
 export async function carregarPainel(filtro: Filtro): Promise<ResultadoPainel> {
-  const r = await carregarPainelBase(filtro);
-  r.travaTarefa = await travaTarefaLigada().catch(() => true);
+  const [r, trava] = await Promise.all([carregarPainelBase(filtro), travaTarefaLigada().catch(() => true)]);
+  r.travaTarefa = trava;
   r.clientes = await anotarTarefas(r.clientes).catch(() => r.clientes);
   r.clientes = await anotarPerfil(r.clientes);
   r.clientes = await anotarNotas(r.clientes).catch(() => r.clientes);

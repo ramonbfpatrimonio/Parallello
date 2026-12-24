@@ -12,6 +12,10 @@ import { aplicarTema, gravarVisao, lerTema, lerVisao } from './preferencias.js'
 
 const api = () => window.parallello
 
+
+/** Várias abas do mesmo sistema: "cobranca", "cobranca~2"... (o sistema é o que vem antes do ~). */
+const moduloDaAba = (aba) => String(aba ?? '').split('~')[0]
+
 function saudacao(agora = new Date()) {
   const h = agora.getHours()
   if (h < 12) return 'Bom dia'
@@ -104,8 +108,8 @@ export function App() {
     )
 
   const sessao = estado.sessao
-  const abrir = async (id) => {
-    const r = await api().abrir(id)
+  const abrir = async (id, opcoes) => {
+    const r = await api().abrir(id, opcoes)
     if (r && !r.ok && r.mensagem) setSemAcesso(r.mensagem)
   }
   const irPara = (p) => {
@@ -124,7 +128,7 @@ export function App() {
         <Inicio estado={estado} abrir={abrir} irPara={irPara} />
       )}
 
-      {estado.atual && estado.carregando?.includes(estado.atual) && <PreloaderModulo id={estado.atual} />}
+      {estado.atual && estado.carregando?.includes(estado.atual) && <PreloaderModulo id={moduloDaAba(estado.atual)} />}
 
       {semAcesso && (
         <Modal titulo="Sem acesso" aoFechar={() => setSemAcesso(null)} rodape={<button className="botao primario" onClick={() => setSemAcesso(null)} autoFocus>Entendi</button>}>
@@ -198,23 +202,7 @@ function Barra({ estado, pagina, irPara }) {
         </button>
       )}
 
-      <nav className="abas" aria-label="Sistemas abertos">
-        {estado.abas.map((id) => {
-          const m = CATALOGO.find((x) => x.id === id) ?? { id, nome: 'Configuração', cor: '#f0b43c' }
-          const ativa = estado.atual === id
-          return (
-            <div key={id} className={'aba' + (ativa ? ' ativa' : '')} style={{ '--cor': m.cor }}>
-              <button className="aba-abrir" onClick={() => api().mostrar(id)} aria-current={ativa ? 'page' : undefined}>
-                {ICONES[id] ? <img src={ICONES[id]} alt="" /> : <span className="aba-cadeado" aria-hidden="true" />}
-                <span>{m.nome}</span>
-              </button>
-              <button className="aba-fechar" onClick={() => api().fechar(id)} title={`Fechar ${m.nome}`} aria-label={`Fechar ${m.nome}`}>
-                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
-              </button>
-            </div>
-          )
-        })}
-      </nav>
+      <Abas estado={estado} />
 
       <Situacao sessao={sessao} />
       <Atualizacao a={estado.atualizacao} />
@@ -237,6 +225,136 @@ function Situacao({ sessao }) {
   if (l?.estado === 'vencendo') return <span className="pilula alerta">Licença vence em {l.dias} dia{l.dias === 1 ? '' : 's'}</span>
   if (l?.estado === 'atrasada') return <span className="pilula alerta">Licença vencida: regularize para não bloquear</span>
   return null
+}
+
+// ---------------- abas dos sistemas abertos ----------------
+const LARGURA_MIN_ABA = 132 // abaixo disso o nome some: o que não cabe vai para a lista "+N"
+const LARGURA_MAIS = 64
+
+function infoDaAba(estado, id) {
+  const mod = moduloDaAba(id)
+  const m = CATALOGO.find((x) => x.id === mod) ?? { id, nome: 'Configuração', cor: '#f0b43c' }
+  // várias abas do mesmo sistema: "Cobrança 1", "Cobrança 2"...
+  const irmas = estado.abas.filter((a) => moduloDaAba(a) === mod)
+  const numero = irmas.length > 1 ? irmas.indexOf(id) + 1 : 0
+  return { mod, m, numero, nome: numero ? `${m.nome} ${numero}` : m.nome }
+}
+
+function IconeAba({ mod, numero }) {
+  return (
+    <span className="aba-icone">
+      {ICONES[mod] ? <img src={ICONES[mod]} alt="" /> : <span className="aba-cadeado" aria-hidden="true" />}
+      {/* número da aba quando há mais de uma do mesmo sistema (aparece mesmo com o nome cortado) */}
+      {numero > 0 && <b className="aba-num">{numero}</b>}
+    </span>
+  )
+}
+
+/**
+ * Abas dos sistemas abertos. Quando não cabem todas, as que sobram vão para o botão "+N" no fim,
+ * com a lista suspensa delas. A aba que está na frente sempre fica à vista.
+ */
+function Abas({ estado }) {
+  const caixa = useRef(null)
+  const [largura, setLargura] = useState(0)
+  const [lista, setLista] = useState(false)
+  const menu = useRef(null)
+  useEffect(() => {
+    const el = caixa.current
+    if (!el) return
+    const medir = () => setLargura(el.clientWidth)
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // lista aberta: a tela do sistema sai da frente (senão cobriria a lista) e clique fora fecha
+  useEffect(() => {
+    if (!lista) return
+    api().cobrir(true)
+    const fora = (e) => menu.current && !menu.current.contains(e.target) && setLista(false)
+    const esc = (e) => e.key === 'Escape' && setLista(false)
+    window.addEventListener('mousedown', fora)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('mousedown', fora)
+      window.removeEventListener('keydown', esc)
+      api().cobrir(false)
+    }
+  }, [lista])
+
+  const todas = estado.abas
+  const cabem = largura ? Math.max(1, Math.floor(largura / LARGURA_MIN_ABA)) : todas.length
+  let visiveis = todas
+  let escondidas = []
+  if (todas.length > cabem) {
+    const n = Math.max(1, Math.floor((largura - LARGURA_MAIS) / LARGURA_MIN_ABA))
+    visiveis = todas.slice(0, n)
+    // a aba da frente nunca fica escondida: entra no lugar da última visível
+    if (estado.atual && todas.includes(estado.atual) && !visiveis.includes(estado.atual)) visiveis = [...visiveis.slice(0, n - 1), estado.atual]
+    escondidas = todas.filter((a) => !visiveis.includes(a))
+  }
+  useEffect(() => {
+    if (!escondidas.length) setLista(false)
+  }, [escondidas.length])
+
+  return (
+    <nav className="abas" aria-label="Sistemas abertos" ref={caixa}>
+      {visiveis.map((id) => {
+        const { mod, m, numero, nome } = infoDaAba(estado, id)
+        const ativa = estado.atual === id
+        return (
+          <div key={id} className={'aba' + (ativa ? ' ativa' : '')} style={{ '--cor': m.cor }}>
+            <button
+              className="aba-abrir"
+              onClick={(e) => (e.ctrlKey ? void api().abrir(mod, { nova: true }) : void api().mostrar(id))}
+              onAuxClick={(e) => { if (e.button === 1) void api().fechar(id) }}
+              aria-current={ativa ? 'page' : undefined}
+              title={`${nome} · Ctrl+clique abre outra aba · rodinha fecha`}
+            >
+              <IconeAba mod={mod} numero={numero} />
+              <span>{m.nome}</span>
+            </button>
+            {CATALOGO.some((x) => x.id === mod) && (
+              <button className="aba-nova" onClick={() => void api().abrir(mod, { nova: true })} title={`Abrir outra aba de ${m.nome}`} aria-label={`Abrir outra aba de ${m.nome}`}>
+                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" /></svg>
+              </button>
+            )}
+            <button className="aba-fechar" onClick={() => api().fechar(id)} title={`Fechar ${nome}`} aria-label={`Fechar ${nome}`}>
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+            </button>
+          </div>
+        )
+      })}
+      {escondidas.length > 0 && (
+        <div className="abas-mais" ref={menu}>
+          <button className={'abas-mais-botao' + (lista ? ' aberto' : '')} onClick={() => setLista((x) => !x)} aria-expanded={lista} aria-haspopup="menu" title="Outras abas abertas">
+            +{escondidas.length}
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
+          </button>
+          {lista && (
+            <div className="abas-lista" role="menu">
+              <div className="abas-lista-titulo">Outras abas abertas</div>
+              {escondidas.map((id) => {
+                const { mod, m, numero, nome } = infoDaAba(estado, id)
+                return (
+                  <div key={id} className="abas-lista-item" style={{ '--cor': m.cor }}>
+                    <button role="menuitem" className="abas-lista-abrir" onClick={() => { setLista(false); void api().mostrar(id) }}>
+                      <IconeAba mod={mod} numero={numero} />
+                      <span>{nome}</span>
+                    </button>
+                    <button className="abas-lista-fechar" onClick={() => void api().fechar(id)} title={`Fechar ${nome}`} aria-label={`Fechar ${nome}`}>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </nav>
+  )
 }
 
 function Usuario({ sessao }) {
@@ -459,7 +577,8 @@ function Inicio({ estado, abrir, irPara }) {
   const sessao = estado.sessao
   const [visao, setVisao] = useState(lerVisao)
   const liberados = new Set(sessao.modulos)
-  const abertos = new Set(estado.abas)
+  const abertos = new Set(estado.abas.map(moduloDaAba))
+  const qtdAbas = (id) => estado.abas.filter((a) => moduloDaAba(a) === id).length
   const visiveis = CATALOGO.filter((m) => liberados.has(m.id))
   const mudarVisao = (v) => {
     setVisao(v)
@@ -502,11 +621,19 @@ function Inicio({ estado, abrir, irPara }) {
             const erro = estado.erros[m.id]
             return (
               <li key={m.id}>
-                <button className="card" style={{ '--cor': m.cor }} onClick={() => abrir(m.id)} disabled={!!erro} title={visao === 'lista' ? undefined : m.descricao}>
+                <button
+                  className="card"
+                  style={{ '--cor': m.cor }}
+                  // Ctrl+clique ou rodinha: outra aba do mesmo sistema
+                  onClick={(e) => abrir(m.id, e.ctrlKey ? { nova: true } : undefined)}
+                  onAuxClick={(e) => { if (e.button === 1) void abrir(m.id, { nova: true }) }}
+                  disabled={!!erro}
+                  title={visao === 'lista' ? undefined : `${m.descricao}\nCtrl+clique: abrir em outra aba`}
+                >
                   <span className="card-logo">
                     <img src={ICONES[m.id]} alt="" />
                   </span>
-                  {aberto && <span className="card-aberto">Aberto</span>}
+                  {aberto && <span className="card-aberto">{qtdAbas(m.id) > 1 ? `${qtdAbas(m.id)} abas` : 'Aberto'}</span>}
                   <span className="card-textos">
                     <span className="card-nome">{m.nome}</span>
                     <span className="card-descricao">{m.descricao}</span>

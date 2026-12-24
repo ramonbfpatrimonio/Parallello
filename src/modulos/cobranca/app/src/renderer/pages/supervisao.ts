@@ -9,7 +9,7 @@ import { telaMetas } from '../dialogs/metas.js';
 import { abrirAjuda } from '../dialogs/ajuda.js';
 import type { RitmoDia, RitmoOperador, DesempenhoMes, KpisPainel, TipoDetalhe, LinhaOperadorSup, PainelAgendamentos, PainelSupervisao, NaoAtendido, LinhaTerceirizacao } from '../../shared/types.js';
 import { chamar } from '../api.js';
-import { alerta, anexar, card as cardBase, comEspera, confirmar, h, hojeBR, inteiro, limpar, moeda, num, pct, secao, tabela, toast } from '../ui.js';
+import { alerta, anexar, card as cardBase, carregando, comEspera, confirmar, erro, h, hojeBR, inteiro, limpar, moeda, num, pct, progressoCarregando, secao, tabela, toast } from '../ui.js';
 import { CARDS, liberado, protegido, telaLiberarAcesso } from '../permissoes.js';
 import { estado, marcarTela, marcaTopo, menuNovaJanela, novaJanela, querNovaJanela, raiz, sair, telaPedida } from '../app.js';
 import { trocarSenha } from './login.js';
@@ -358,63 +358,49 @@ interface Alerta { nivel: 'alto' | 'medio'; texto: string; acao: string; fn: () 
 
 // ---------- carga e desenho ----------
 async function carregar(silencioso = false): Promise<void> {
-  // Primeiro o painel da supervisão; as outras consultas vão juntas e, se demorarem,
-  // a tela aparece antes e é completada quando elas chegam (antes ficava tudo esperando a mais lenta).
-  const pPainel = silencioso ? chamar<PainelSupervisao>('sup:painel').catch(() => null) : comEspera(() => chamar<PainelSupervisao>('sup:painel'), 'Atualizando a supervisão...');
-  const pResto = carregarResto();
-  const p = await pPainel;
-  if (!p) return;
-  const rapido = await Promise.race([pResto, new Promise<null>((ok) => setTimeout(() => ok(null), 400))]);
-  desenharSupervisao(p, rapido ?? RESTO_VAZIO, silencioso);
-  if (!rapido) {
-    const resto = await pResto;
-    if (elConteudo?.isConnected) desenharSupervisao(p, resto, true);
-  }
-}
+  // barra de progresso: avança a cada consulta que chega (17 no total)
+  const TOTAL = 17;
+  let feitas = 0;
+  const ch = <T>(canal: string, ...args: unknown[]): Promise<T> =>
+    chamar<T>(canal, ...args).finally(() => { feitas++; if (!silencioso) progressoCarregando(feitas, TOTAL); });
+  if (!silencioso) carregando(true, 'Atualizando a supervisão...');
+  try {
 
-/** As consultas da supervisão além do painel (alertas, agenda, pendências...). */
-function carregarResto() {
-  return Promise.all([
-    chamar<PainelAgendamentos>('agenda:painel', hojeBR(), hojeBR()).catch(() => null),
-    chamar<DesempenhoMes>('sup:desempenho').catch(() => null),
-    chamar<{ baixar: number; prontos: number }>('neg:pendencias').catch(() => null),
-    chamar<number>('acordo:contarPendentes').catch(() => 0),
-    chamar<RitmoDia>('sup:ritmo').catch(() => null),
-    // clientes que não atendem ligação (2 ou mais ligações sem atendimento nos últimos 30 dias)
-    chamar<NaoAtendido[]>('sup:naoAtendidos', 2, 30).catch(() => null),
-    chamar<{ modo: string; intervaloMin: number; ultima: string | null }>('erp:ultimaCarga').catch(() => null),
-    chamar<number>('comp:semBaixa').catch(() => 0),
-    chamar<number>('comp:paraConfirmar').catch(() => 0),
-    chamar<number>('comp:paraAprovar').catch(() => 0),
-    // "Já pagou": o que o operador lançou e falta você confirmar, e o que já foi confirmado e falta baixar no ERP
-    chamar<{ aConfirmar: number; valorConfirmar: number; paraBaixar: number; valorBaixar: number }>('comp:pendencias').catch(() => null),
-    // retorno do banco: não passa por confirmação nem pela tela de baixa; é baixado no ERP com o arquivo de retorno
-    chamar<{ titulos: number; valor: number; arquivos: string[] }>('retorno:pendente').catch(() => null),
-    chamar<{ operador: string; qtd: number; valor: number }[]>('comp:opsSemBaixa').catch(() => null),
-    // agendamentos que o próprio operador alterou (botão Editar) e a supervisão ainda não conferiu
-    chamar<{ por: string }[]>('agenda:alteracoesOperador').catch(() => null),
-    // plano de cobertura: a equipe consegue passar pela carteira inteira dentro da meta do ciclo?
-    chamar<CoberturaCarteira>('dist:cobertura').catch(() => null),
-    // clientes com assessoria/jurídico com tudo baixado no ERP
-    chamar<LinhaTerceirizacao[]>('terc:listar', false).catch(() => null),
+  const [p, ag, dm, ng, apr, ritmo] = await Promise.all([
+    ch<PainelSupervisao>('sup:painel').catch((e) => { if (!silencioso) erro(e); return null; }),
+    ch<PainelAgendamentos>('agenda:painel', hojeBR(), hojeBR()).catch(() => null),
+    ch<DesempenhoMes>('sup:desempenho').catch(() => null),
+    ch<{ baixar: number; prontos: number }>('neg:pendencias').catch(() => null),
+    ch<number>('acordo:contarPendentes').catch(() => 0),
+    ch<RitmoDia>('sup:ritmo').catch(() => null),
   ]);
-}
-type RestoSup = Awaited<ReturnType<typeof carregarResto>>;
-// enquanto as outras consultas não chegam: tudo vazio (os quadros delas aparecem depois)
-const RESTO_VAZIO = [null, null, null, 0, null, null, null, 0, 0, 0, null, null, null, null, null, null] as unknown as RestoSup;
-
-function desenharSupervisao(p: PainelSupervisao, resto: RestoSup, silencioso: boolean): void {
-  const [ag, dm, ng, apr, ritmo, naoAtendL, cargaErp, compSemBaixaN, compConfirmarN, compAprovarN, compPend, retPend, opsSemBaixaL, altOpL, cob, tercAtivosL] = resto;
-  const naoAtend = naoAtendL ?? [];
-  const compSemBaixa = compSemBaixaN ?? 0;
-  const compConfirmar = compConfirmarN ?? 0;
-  const compAprovar = compAprovarN ?? 0;
-  const opsSemBaixa = opsSemBaixaL ?? [];
-  const altOp = altOpL ?? [];
-  const tercAtivos = tercAtivosL ?? [];
+  // as demais consultas também ao mesmo tempo (antes eram feitas uma depois da outra e a tela demorava a soma de todas)
+  const [naoAtendR, cargaErp, compSemBaixaR, compConfirmarR, compAprovarR, compPend, retPend, opsSemBaixaR, altOpR, cob, tercAtivosR] = await Promise.all([
+    // clientes que não atendem ligação (2 ou mais ligações sem atendimento nos últimos 30 dias)
+    ch<NaoAtendido[]>('sup:naoAtendidos', 2, 30).catch(() => null),
+    ch<{ modo: string; intervaloMin: number; ultima: string | null }>('erp:ultimaCarga').catch(() => null),
+    ch<number>('comp:semBaixa').catch(() => 0),
+    ch<number>('comp:paraConfirmar').catch(() => 0),
+    ch<number>('comp:paraAprovar').catch(() => 0),
+    // "Já pagou": o que o operador lançou e falta você confirmar, e o que já foi confirmado e falta baixar no ERP
+    ch<{ aConfirmar: number; valorConfirmar: number; paraBaixar: number; valorBaixar: number }>('comp:pendencias').catch(() => null),
+    // retorno do banco: não passa por confirmação nem pela tela de baixa; é baixado no ERP com o arquivo de retorno
+    ch<{ titulos: number; valor: number; arquivos: string[] }>('retorno:pendente').catch(() => null),
+    ch<{ operador: string; qtd: number; valor: number }[]>('comp:opsSemBaixa').catch(() => null),
+    // agendamentos que o próprio operador alterou (botão Editar) e a supervisão ainda não conferiu
+    ch<{ por: string }[]>('agenda:alteracoesOperador').catch(() => null),
+    // plano de cobertura: a equipe consegue passar pela carteira inteira dentro da meta do ciclo?
+    ch<CoberturaCarteira>('dist:cobertura').catch(() => null),
+    // clientes com assessoria/jurídico com tudo baixado no ERP
+    ch<LinhaTerceirizacao[]>('terc:listar', false).catch(() => null),
+  ]);
+  const naoAtend = naoAtendR ?? [];
+  const compSemBaixa = compSemBaixaR ?? 0, compConfirmar = compConfirmarR ?? 0, compAprovar = compAprovarR ?? 0;
+  const opsSemBaixa = opsSemBaixaR ?? [], altOp = altOpR ?? [], tercAtivos = tercAtivosR ?? [];
   const quitEsc = quitadosNoEscritorio(tercAtivos);
   const tercDif = tercAtivos.filter((x) => x.conferencia === 'DIFERENCA');
   const tercParado = tercAtivos.filter((x) => x.semResultadoVencido);
+  if (!p) return;
   const k = p.kpis;
   const t = p.tarefas;
   // Atualizar: esquece o que o servidor guardou e lê tudo de novo do banco
@@ -644,6 +630,9 @@ function desenharSupervisao(p: PainelSupervisao, resto: RestoSup, silencioso: bo
   mostrarAba(abaSup);
   if (silencioso) elConteudo.scrollTop = rolagem;
   agendarAtualizacao();
+  } finally {
+    if (!silencioso) carregando(false);
+  }
 }
 
 // ---------- atualização automática (5 minutos) ----------

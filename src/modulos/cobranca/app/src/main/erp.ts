@@ -11,7 +11,8 @@
 //     do próprio sistema (Servidor do banco), na coluna Base.
 // As tabelas do sistema (Cob_*) ficam só na base principal.
 // ============================================================
-import { consultar, executar } from './db';
+import * as os from 'os';
+import { consultar, executar, titulosAlteradosEm } from './db';
 import { lerConfigBanco, lerBasesExtras, lerNomePrincipal, lerIntegracaoErp, modoErp, principalNaCarteira } from './config';
 
 export interface BaseErp {
@@ -50,7 +51,6 @@ export async function basesErp(): Promise<BaseErp[]> {
 
 export function limparCacheBases(): void {
   cache = null;
-  estadoChaves = null;   // bases mudaram: o cache das chaves é conferido de novo
 }
 
 export function temVariasBases(): boolean {
@@ -117,29 +117,11 @@ export function fonteErp(banco: string, t: TabelaErp): string {
  * Colunas: Ordem, Prefixo, CodigoErp, Chave, NomeChave, Nome_Fanta, NroInsc, Tel, email.
  */
 export async function sqlClientes(): Promise<string> {
-  const bases = await basesErp();
-  // chaves já calculadas (Cob_CacheChaves): sem a unificação pesada (FIRST_VALUE sobre todos os clientes).
-  // Cliente novo que ainda não está no cache fica com a chave própria até a próxima atualização (minutos).
-  if (await chavesProntas(bases)) {
-    const partes = bases.map((b) => `
-      SELECT ${b.ordem} AS Ordem, ${lit(b.prefixo)} AS Prefixo, ${col8(cod('CL.[Codigo]'))} AS CodigoErp,
-             ${col8(b.prefixo ? `${lit(b.prefixo + '-')} + ${cod('CL.[Codigo]')}` : cod('CL.[Codigo]'))} AS Propria,
-             ${col8('CAST(CL.[Nome_Fanta] AS NVARCHAR(200))')} AS Nome_Fanta, ${col8('CAST(CL.[NroInsc] AS NVARCHAR(40))')} AS NroInsc,
-             ${col8('CAST(CL.[Tel] AS NVARCHAR(60))')} AS Tel, ${col8('CAST(CL.[email] AS NVARCHAR(300))')} AS email
-      FROM ${fonteErp(b.banco, 'Clientes')} AS CL`);
-    return `(
-    SELECT U.Ordem, U.Prefixo, U.CodigoErp, U.Nome_Fanta, U.NroInsc, U.Tel, U.email,
-           ISNULL(CK.Chave, U.Propria) AS Chave, ISNULL(CK.NomeChave, U.Nome_Fanta) AS NomeChave
-    FROM (${partes.join('\n      UNION ALL')}
-    ) AS U
-    LEFT JOIN dbo.Cob_CacheChaves AS CK ON CK.Ordem = U.Ordem AND CK.CodigoErp = U.CodigoErp
-  )`;
-  }
-  return sqlClientesCompleto(bases);
+  return tabelaPronta(CLIENTES_PRONTOS, sqlClientesDireto);
 }
 
-/** A unificação completa dos clientes (consulta pesada): usada para montar o cache e enquanto ele não existe. */
-function sqlClientesCompleto(bases: BaseErp[]): string {
+export async function sqlClientesDireto(): Promise<string> {
+  const bases = await basesErp();
   const partes = bases.map((b) => `
       SELECT ${b.ordem} AS Ordem, ${lit(b.prefixo)} AS Prefixo, ${col8(cod('CL.[Codigo]'))} AS CodigoErp,
              ${col8(b.prefixo ? `${lit(b.prefixo + '-')} + ${cod('CL.[Codigo]')}` : cod('CL.[Codigo]'))} AS Propria,
@@ -163,7 +145,154 @@ function sqlClientesCompleto(bases: BaseErp[]): string {
  *          Nome_Fanta (nome unificado), NroInsc, Tel, email, Abrev_Doc, NroNF, NroParc, Vendedor (código),
  *          DataEmi, DataVen, Protestado, ValPre, Juros_Dia, ValorMulta.
  */
+// ---------- tabelas prontas (clientes com a chave única e títulos em aberto) ----------
+// Ler direto do ERP (união das bases + chave única de cliente por CPF/CNPJ) é pesado: dezenas de segundos, e
+// enquanto roda o SQL Server segura a memória e as outras consultas esperam. Por isso o resultado é gravado em
+// tabelas do sistema, refeitas em segundo plano; as telas leem delas (milissegundos).
+//  - a tabela nova é montada à parte e trocada num instante (as telas nunca ficam sem dados);
+//  - a montagem usa 1 núcleo e pouca memória (MAXDOP 1, MAX_GRANT_PERCENT), para não travar o resto;
+//  - a "assinatura" (modo + bases configuradas) fica em dbo.Cob_CacheErp: ao abrir o programa de novo, a tabela
+//    que já existe é usada na hora (e refeita em segundo plano); se as bases mudarem, só volta a ser usada depois
+//    de refeita com a configuração nova.
+interface TabelaPronta { nome: string; tabela: string; validoMs: number; estado: { sig: string; em: number } | null; gerando: Promise<void> | null; leuInfo: Promise<void> | null }
+const CLIENTES_PRONTOS: TabelaPronta = { nome: 'CLIENTES', tabela: 'Cob_ClientesChave', validoMs: 10 * 60000, estado: null, gerando: null, leuInfo: null };
+const TITULOS_PRONTOS: TabelaPronta = { nome: 'TITULOS', tabela: 'Cob_TitulosAbertos', validoMs: 2 * 60000, estado: null, gerando: null, leuInfo: null };
+let titulosMudouEm = 0;
+/** Baixa ou alteração de título feita pelo sistema: a tabela de títulos é refeita na próxima leitura. */
+export function marcarTitulosAlterados(): void { titulosMudouEm = Date.now(); }
+
+async function assinaturaErp(): Promise<string> {
+  return JSON.stringify({ m: modoErp(), b: await basesErp() });
+}
+
+// ---------- trava entre servidores ----------
+// Com o programa aberto em vários computadores (cada um com seu servidor) ou um servidor + programas,
+// só um monta cada tabela por vez; os outros usam o resultado (lido de dbo.Cob_CacheErp).
+// A trava vence sozinha (se o computador que montava for desligado, outro assume depois do prazo).
+const EU = `${os.hostname()}|${process.pid}`.slice(0, 120);
+let criouTravas = false;
+async function pegarTrava(nome: string, segundos: number): Promise<boolean> {
+  try {
+    if (!criouTravas) {
+      await executar(`IF OBJECT_ID('dbo.Cob_Travas') IS NULL
+        CREATE TABLE dbo.Cob_Travas (Nome NVARCHAR(60) NOT NULL PRIMARY KEY, Dono NVARCHAR(120) NULL, Ate DATETIME NULL)`).catch(() => undefined);
+      criouTravas = true;
+    }
+    const r = await consultar<{ Ok: number }>(`
+      UPDATE dbo.Cob_Travas WITH (UPDLOCK, HOLDLOCK) SET Dono = @eu, Ate = DATEADD(SECOND, @s, GETDATE())
+        WHERE Nome = @n AND (Ate IS NULL OR Ate < GETDATE() OR Dono = @eu);
+      IF @@ROWCOUNT = 0 AND NOT EXISTS (SELECT 1 FROM dbo.Cob_Travas WHERE Nome = @n)
+        INSERT INTO dbo.Cob_Travas (Nome, Dono, Ate) VALUES (@n, @eu, DATEADD(SECOND, @s, GETDATE()));
+      SELECT CASE WHEN Dono = @eu THEN 1 ELSE 0 END AS Ok FROM dbo.Cob_Travas WHERE Nome = @n;`, { n: nome, eu: EU, s: segundos });
+    return !!r[0]?.Ok;
+  } catch {
+    return false;   // outro servidor criou a linha no mesmo instante: ele monta
+  }
+}
+async function soltarTrava(nome: string): Promise<void> {
+  await executar('UPDATE dbo.Cob_Travas SET Ate = DATEADD(SECOND, -1, GETDATE()) WHERE Nome = @n AND Dono = @eu', { n: nome, eu: EU }).catch(() => undefined);
+}
+
+/** Lê de dbo.Cob_CacheErp quando a tabela foi montada (por este ou por outro servidor). */
+async function relerInfo(t: TabelaPronta): Promise<void> {
+  const r = await consultar<{ Assinatura: string; Idade: number }>(
+    `SELECT Assinatura, DATEDIFF(SECOND, GeradoEm, GETDATE()) AS Idade FROM dbo.Cob_CacheErp WHERE Nome = @n AND OBJECT_ID(@t) IS NOT NULL`,
+    { n: t.nome, t: `dbo.${t.tabela}` });
+  if (r[0]) {
+    const em = Date.now() - Math.max(0, Number(r[0].Idade) || 0) * 1000;
+    if (!t.estado || em > t.estado.em || t.estado.sig !== String(r[0].Assinatura ?? '')) t.estado = { sig: String(r[0].Assinatura ?? ''), em };
+  }
+}
+
+function lerInfoTabela(t: TabelaPronta): Promise<void> {
+  if (!t.leuInfo) {
+    t.leuInfo = (async () => {
+      try {
+        await executar(`IF OBJECT_ID('dbo.Cob_CacheErp') IS NULL
+          CREATE TABLE dbo.Cob_CacheErp (Nome NVARCHAR(30) NOT NULL PRIMARY KEY, Assinatura NVARCHAR(MAX) NULL, GeradoEm DATETIME NULL)`).catch(() => undefined);
+        await relerInfo(t);
+      } catch (e) { console.error('[tabelas prontas]', (e as Error).message); }
+    })();
+  }
+  return t.leuInfo;
+}
+
+function gerarTabela(t: TabelaPronta, direto: () => Promise<string>, alteradoEm = 0): Promise<void> {
+  if (!t.gerando) {
+    t.gerando = (async () => {
+      const inicio = Date.now();
+      const sig = await assinaturaErp();
+      const trava = `TABELA ${t.nome}`;
+      // outro servidor está montando: usa o que ele gravar
+      if (!(await pegarTrava(trava, 300))) { await relerInfo(t).catch(() => undefined); return; }
+      try {
+        // outro servidor pode ter acabado de montar: se está recente, não monta de novo
+        await relerInfo(t).catch(() => undefined);
+        const e = t.estado;
+        if (e && e.sig === sig && Date.now() - e.em < t.validoMs && e.em > alteradoEm) return;
+        await montarTabela(t, direto, sig, inicio);
+      } finally {
+        await soltarTrava(trava);
+      }
+    })().finally(() => { t.gerando = null; });
+  }
+  return t.gerando;
+}
+
+async function montarTabela(t: TabelaPronta, direto: () => Promise<string>, sig: string, inicio: number): Promise<void> {
+  const sel = await direto();
+  const novo = `dbo.${t.tabela}_Novo`;
+  // 1) cria a tabela vazia (instantâneo). SELECT INTO com os dados seguraria o catálogo do banco durante toda
+  //    a leitura e travaria as outras consultas; por isso a estrutura é criada antes e os dados vêm num INSERT.
+  await executar(`IF OBJECT_ID('${novo}') IS NOT NULL DROP TABLE ${novo};
+    SELECT TOP 0 * INTO ${novo} FROM ${sel} AS V;`);
+  // 2) preenche (a parte demorada), com 1 núcleo e pouca memória
+  const enche = `INSERT INTO ${novo} WITH (TABLOCK) SELECT * FROM ${sel} AS V`;
+  try {
+    await executar(`${enche} OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 10);`);
+  } catch (e) {
+    if (!/MAX_GRANT_PERCENT|query hint|dica/i.test((e as Error).message)) throw e;
+    await executar(`${enche} OPTION (MAXDOP 1);`);   // SQL Server antigo, sem a dica de memória
+  }
+  await executar(`SET XACT_ABORT ON;
+    BEGIN TRAN;
+      IF OBJECT_ID('dbo.${t.tabela}') IS NOT NULL DROP TABLE dbo.${t.tabela};
+      EXEC sp_rename '${novo}', '${t.tabela}';
+      UPDATE dbo.Cob_CacheErp SET Assinatura = @sig, GeradoEm = DATEADD(SECOND, -@dur, GETDATE()) WHERE Nome = @n;
+      IF @@ROWCOUNT = 0 INSERT INTO dbo.Cob_CacheErp (Nome, Assinatura, GeradoEm) VALUES (@n, @sig, DATEADD(SECOND, -@dur, GETDATE()));
+    COMMIT;`, { sig, n: t.nome, dur: Math.round((Date.now() - inicio) / 1000) });
+  t.estado = { sig, em: inicio };
+}
+
+/** Devolve a tabela pronta (refaz em segundo plano se estiver velha) ou, se ainda não houver, espera montar. */
+async function tabelaPronta(t: TabelaPronta, direto: () => Promise<string>, alteradoEm = 0): Promise<string> {
+  await lerInfoTabela(t);
+  const sig = await assinaturaErp();
+  const e = t.estado;
+  if (e && e.sig === sig) {
+    if (Date.now() - e.em > t.validoMs || alteradoEm >= e.em) void gerarTabela(t, direto, alteradoEm).catch((x) => console.error(`[${t.nome}]`, (x as Error).message));
+    return `dbo.${t.tabela}`;
+  }
+  try { await gerarTabela(t, direto, alteradoEm); } catch (x) { console.error(`[${t.nome}]`, (x as Error).message); return direto(); }
+  // outro servidor está montando a primeira vez: espera ele terminar (até 2 min) em vez de fazer a leitura pesada também
+  for (let i = 0; i < 60 && !(t.estado && t.estado.sig === sig); i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    await relerInfo(t).catch(() => undefined);
+  }
+  return t.estado && t.estado.sig === sig ? `dbo.${t.tabela}` : direto();
+}
+
+/** Refaz as tabelas prontas agora (ex.: depois de uma carga do ERP). */
+export async function atualizarTabelaTitulos(): Promise<void> {
+  await gerarTabela(TITULOS_PRONTOS, sqlReceberDireto);
+}
+
+/** Títulos em aberto de todas as bases (tabela para usar no FROM). Colunas: ver sqlReceberDireto. */
 export async function sqlReceber(): Promise<string> {
+  return tabelaPronta(TITULOS_PRONTOS, sqlReceberDireto, Math.max(titulosMudouEm, titulosAlteradosEm()));
+}
+
+export async function sqlReceberDireto(): Promise<string> {
   const bases = (await basesErp()).filter((b) => b.ativa);
   const clientes = await sqlClientes();
   const partes = bases.map((b) => `
@@ -188,6 +317,8 @@ export async function sqlReceber(): Promise<string> {
 
 /** Só as chaves dos documentos em aberto (mais leve, para EXISTS / NOT EXISTS). Coluna: Doc. */
 export async function sqlDocsAbertos(): Promise<string> {
+  // com a tabela de títulos pronta, as chaves saem dela (mesmas bases e mesma chave de documento)
+  if (TITULOS_PRONTOS.estado && TITULOS_PRONTOS.estado.sig === await assinaturaErp()) return `(SELECT Doc FROM dbo.${TITULOS_PRONTOS.tabela})`;
   const bases = (await basesErp()).filter((b) => b.ativa);
   return `(${bases.map((b) => `
       SELECT ${col8(b.prefixo ? `${lit(b.prefixo + ':')} + ${docKey('C.[DocPag]')}` : docKey('C.[DocPag]'))} AS Doc
@@ -399,62 +530,4 @@ export async function tiposDocumento(): Promise<{ sigla: string; descricao: stri
   }
   const num = (c: string) => (/^\d+$/.test(c) ? Number(c) : Number.MAX_SAFE_INTEGER);
   return [...vistos].map(([sigla, v]) => ({ sigla, ...v })).sort((a, b) => num(a.codigo) - num(b.codigo) || a.sigla.localeCompare(b.sigla));
-}
-
-
-// ============================================================
-// CACHE DAS CHAVES DOS CLIENTES (dbo.Cob_CacheChaves)
-// A unificação dos clientes entre as bases (mesmo CPF/CNPJ = um cliente só) era refeita em TODA consulta
-// da carteira. Agora é calculada a cada poucos minutos e guardada; as consultas só juntam com ela.
-// Vale só se foi atualizada há pouco e com as mesmas bases; senão as consultas usam a forma completa.
-// ============================================================
-const CHAVE_CACHE = 'Chaves dos clientes: atualizado em';
-const VALIDADE_CHAVES_MIN = 20;
-let estadoChaves: { em: number; pronto: boolean } | null = null;
-let atualizandoChaves: Promise<void> | null = null;
-
-const assinaturaBases = (bases: BaseErp[]) => bases.map((b) => `${b.ordem}:${b.banco}:${b.prefixo}`).join(';');
-
-async function chavesProntas(bases: BaseErp[]): Promise<boolean> {
-  if (estadoChaves && Date.now() - estadoChaves.em < 60_000) return estadoChaves.pronto;
-  let pronto = false;
-  try {
-    const r = await consultar<{ Valor: string }>("SELECT Valor FROM dbo.Cob_Config WHERE Grupo = 'SISTEMA' AND Chave = @k", { k: CHAVE_CACHE });
-    const [quando, assinatura] = String(r[0]?.Valor ?? '').split('|');
-    const t = Date.parse(quando ?? '');
-    pronto = !!t && Date.now() - t < VALIDADE_CHAVES_MIN * 60_000 && assinatura === assinaturaBases(bases);
-  } catch { pronto = false; }
-  estadoChaves = { em: Date.now(), pronto };
-  if (!pronto) void atualizarChavesClientes();   // monta em segundo plano; enquanto isso, a forma completa
-  return pronto;
-}
-
-/** Recalcula o cache (um computador por vez: trava no banco). */
-export function atualizarChavesClientes(): Promise<void> {
-  if (atualizandoChaves) return atualizandoChaves;
-  atualizandoChaves = (async () => {
-    const bases = await basesErp();
-    if (!bases.length) return;
-    const completo = sqlClientesCompleto(bases);
-    const valor = `${new Date().toISOString()}|${assinaturaBases(bases)}`;
-    const t0 = Date.now();
-    await consultar(`
-      SET XACT_ABORT ON;
-      BEGIN TRAN;
-      DECLARE @r INT;
-      EXEC @r = sp_getapplock @Resource = 'Cob_CacheChaves', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
-      IF @r >= 0
-      BEGIN
-        DELETE FROM dbo.Cob_CacheChaves;
-        INSERT INTO dbo.Cob_CacheChaves (Ordem, CodigoErp, Chave, NomeChave)
-          SELECT X.Ordem, X.CodigoErp, MAX(X.Chave), MAX(X.NomeChave) FROM ${completo} AS X
-          WHERE X.CodigoErp IS NOT NULL GROUP BY X.Ordem, X.CodigoErp;
-        UPDATE dbo.Cob_Config SET Valor = @v, AlteradoEm = GETDATE() WHERE Grupo = 'SISTEMA' AND Chave = @k;
-        IF @@ROWCOUNT = 0 INSERT INTO dbo.Cob_Config (Grupo, Chave, Valor, AlteradoEm, AlteradoPor) VALUES ('SISTEMA', @k, @v, GETDATE(), 'SISTEMA');
-      END
-      COMMIT;`, { k: CHAVE_CACHE, v: valor });
-    console.log(`[tempo] chaves dos clientes recalculadas em ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    estadoChaves = null;
-  })().catch((e) => { console.error('[chaves dos clientes]', (e as Error).message); }).finally(() => { atualizandoChaves = null; });
-  return atualizandoChaves;
 }

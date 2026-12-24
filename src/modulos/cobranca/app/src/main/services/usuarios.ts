@@ -82,20 +82,30 @@ export function gerarHash(senha: string): string {
   return `scryptU$${sal.toString('base64')}$${h.toString('base64')}`;
 }
 
-function bate(senha: string, salB64: string, hB64: string): boolean {
-  const esperado = Buffer.from(hB64, 'base64');
-  const h = crypto.scryptSync(senha, Buffer.from(salB64, 'base64'), esperado.length);
-  return crypto.timingSafeEqual(h, esperado);
+// Conferência da senha em segundo plano (crypto.scrypt): o scryptSync travava o servidor inteiro a cada login,
+// e com vários operadores entrando juntos um esperava o outro (login de 3,6 s com 10 e 5,9 s com 20 no teste de carga).
+function scryptAsync(senha: string, sal: Buffer, tamanho: number): Promise<Buffer> {
+  return new Promise((ok, falha) => crypto.scrypt(senha, sal, tamanho, (e, chave) => (e ? falha(e) : ok(chave))));
 }
 
-export function conferirHash(senha: string, guardado: string | null): boolean {
+async function bate(senha: string, salB64: string, hB64: string): Promise<boolean> {
+  const esperado = Buffer.from(hB64, 'base64');
+  if (!esperado.length) return false;
+  const h = await scryptAsync(senha, Buffer.from(salB64, 'base64'), esperado.length);
+  return h.length === esperado.length && crypto.timingSafeEqual(h, esperado);
+}
+
+export async function conferirHash(senha: string, guardado: string | null): Promise<boolean> {
   if (!guardado) return false;
   const [alg, salB64, hB64] = guardado.split('$');
   if (!salB64 || !hB64) return false;
   if (alg === 'scryptU') return bate(normSenha(senha), salB64, hB64);
   if (alg !== 'scrypt') return false;
   const s = String(senha ?? '');
-  return [...new Set([s, s.toLocaleLowerCase('pt-BR'), s.toLocaleUpperCase('pt-BR')])].some((v) => bate(v, salB64, hB64));
+  for (const v of new Set([s, s.toLocaleLowerCase('pt-BR'), s.toLocaleUpperCase('pt-BR')])) {
+    if (await bate(v, salB64, hB64)) return true;
+  }
+  return false;
 }
 
 /** Hash no formato antigo (diferenciava maiúscula/minúscula)? */
@@ -130,7 +140,7 @@ export async function aplicarSenhaPadraoSupervisor(): Promise<void> {
     { h: gerarHash(SENHA_PADRAO), n: USUARIO_PADRAO });
 }
 
-const usaSenhaPadrao = (hash: string | null): boolean => !!hash && conferirHash(SENHA_PADRAO, hash);
+const usaSenhaPadrao = async (hash: string | null): Promise<boolean> => !!hash && conferirHash(SENHA_PADRAO, hash);
 
 // ---------- consultas ----------
 interface LinhaUsuario {
@@ -220,14 +230,17 @@ export async function login(nome: string, senha: string): Promise<RespostaLogin>
   if (!u.SenhaHash) return { ok: false, mensagem: 'Primeiro acesso: crie sua senha.', criarSenha: true };
 
   // senha padrão do SUPERVISOR fixo: aceita pa / PA / Pa enquanto não for trocada
-  const padraoOk = ehUsuarioPadrao(u.Nome) && String(senha ?? '').toLowerCase() === SENHA_PADRAO && usaSenhaPadrao(u.SenhaHash);
-  if (!padraoOk && !conferirHash(senha, u.SenhaHash)) return { ok: false, mensagem: 'Senha incorreta.' };
+  // (a conferência da senha padrão é feita uma vez só e reaproveitada abaixo)
+  const ehPadrao = ehUsuarioPadrao(u.Nome);
+  const hashEhPadrao = ehPadrao ? await usaSenhaPadrao(u.SenhaHash) : false;
+  const padraoOk = ehPadrao && String(senha ?? '').toLowerCase() === SENHA_PADRAO && hashEhPadrao;
+  if (!padraoOk && !(await conferirHash(senha, u.SenhaHash))) return { ok: false, mensagem: 'Senha incorreta.' };
   // senha certa num hash antigo: grava no formato novo (sem diferenciar maiúscula/minúscula)
   if (!padraoOk && hashAntigo(u.SenhaHash)) {
     await executar('UPDATE dbo.Cob_Usuarios SET SenhaHash = @h WHERE Id = @id', { h: gerarHash(senha), id: u.Id }).catch(() => undefined);
   }
   const sessao = montarSessao(u.Nome, u.Perfil);
-  if (ehUsuarioPadrao(u.Nome) && usaSenhaPadrao(u.SenhaHash)) sessao.senhaPadrao = true;
+  if (ehPadrao && hashEhPadrao) sessao.senhaPadrao = true;
   return { ok: true, sessao: iniciarSessao(sessao) };
 }
 
@@ -244,8 +257,8 @@ export async function criarSenhaPrimeiroAcesso(nome: string, nova: string): Prom
 export async function trocarMinhaSenha(atual: string, nova: string): Promise<void> {
   const s = exigirSessao();
   const u = await buscarPorNome(s.nome);
-  const atualPadrao = !!u && ehUsuarioPadrao(u.Nome) && String(atual ?? '').toLowerCase() === SENHA_PADRAO && usaSenhaPadrao(u.SenhaHash);
-  if (!u || (!atualPadrao && !conferirHash(atual, u.SenhaHash))) throw new Error('Senha atual incorreta.');
+  const atualPadrao = !!u && ehUsuarioPadrao(u.Nome) && String(atual ?? '').toLowerCase() === SENHA_PADRAO && await usaSenhaPadrao(u.SenhaHash);
+  if (!u || (!atualPadrao && !(await conferirHash(atual, u.SenhaHash)))) throw new Error('Senha atual incorreta.');
   if (nova.length < 4) throw new Error('A senha precisa ter no mínimo 4 caracteres.');
   if (ehUsuarioPadrao(u.Nome) && nova.toLowerCase() === SENHA_PADRAO) throw new Error('Escolha uma senha diferente da senha padrão.');
   await executar('UPDATE dbo.Cob_Usuarios SET SenhaHash = @h, AlteradoEm = GETDATE() WHERE Id = @id', { h: gerarHash(nova), id: u.Id });

@@ -2087,6 +2087,7 @@ function aplicarUsuario() {
 async function desenharUsuarios() {
   const el = $('cardUsuarios'); if (!el) return;
   let r; try { r = await api('usuarios'); } catch (e) { el.innerHTML = `<div class="erro">${esc(e.message)}</div>`; return; }
+  if (r.parallello) { el.remove(); return; }   // dentro do Parallello não há acesso pela rede nem usuários do painel
   let vends = []; try { vends = (await api(`metas?mes=${(E.hoje || '').slice(0, 7)}`)).vendedores; } catch { /* sem lista */ }
   const PERF = { gerente: 'Gerente (vê tudo)', supervisor: 'Supervisor (só a equipe dele)', vendedor: 'Vendedor (só o painel dele)' };
   el.innerHTML = `<h2 style="margin-bottom:4px">Acesso pelo celular e por outros computadores</h2>

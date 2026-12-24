@@ -15,6 +15,13 @@
 //   4b. retenções (valor que o cliente retém e não paga): uma linha por tipo na tabela de retenções dos recebidos e ValorRet
 //       no Contas Recebidas; o total recebido (caixa e baixa) já sai sem a retenção;
 //   5. integral: apaga do Contas a Receber; parcial: diminui o ValPre para o saldo.
+// Recebimento anterior: um recebimento lançado para o título e ainda não baixado (linha na tabela de baixas com o
+// Codigo + DocPag do título e NroBaixa vazio). Na baixa, como o ERP: uma linha TipoRec 99 (Rec. Anterior) com esse
+// valor, sem caixa (já entrou), e o restante no tipo escolhido, com o caixa. O título tem que ser baixado inteiro e
+// o restante informado tem que fechar: recebimento anterior + restante = total recebido.
+// Crédito do cliente (adiantamento): saldo D − C da conta 1.<cliente> nos MovimentosFinanceiros. Na baixa pode usar
+// todo ou parte: linha do tipo "Credito" (06) na tabela de baixas, sem caixa, e um C nos MovimentosFinanceiros
+// (Origem R, "Valor cfe. doc. <documento>", DocPag) — igual ao ERP. Excluir a baixa no ERP apaga o C e o crédito volta.
 // As tabelas do caixa/banco e de baixas são achadas pelas colunas (o nome muda de ERP para ERP).
 // `db` = { consultar(sql, prm) => linhas, transacao(async tx => ...) } com tx.consultar / tx.executar.
 // ============================================================
@@ -200,6 +207,40 @@ function criarErp(db) {
     return v;
   }
 
+  /** SQL dos recebimentos lançados e ainda não baixados (NroBaixa vazio) da tabela de baixas, por Codigo + DocPag.
+   *  null se a tabela de baixas não tem Codigo e DocPag (aí não há como ligar o recebimento ao título). */
+  async function sqlRecPendentes(banco) {
+    const caixa = await tabelasCaixa(banco);
+    if (!caixa.baixas || !caixa.baixasNome) return null;
+    const bx = await colunasGravaveis(banco, caixa.baixasNome).catch(() => new Map());
+    if (!bx.has('CODIGO') || !bx.has('DOCPAG') || !bx.has('NROBAIXA') || !bx.has('VALOR')) return null;
+    return { tabela: caixa.baixas,
+      onde: "(R.[NroBaixa] IS NULL OR LTRIM(RTRIM(CAST(R.[NroBaixa] AS NVARCHAR(30)))) = '')",
+      cod: 'LTRIM(RTRIM(CAST(R.[Codigo] AS NVARCHAR(30))))', doc: 'UPPER(LTRIM(RTRIM(CAST(R.[DocPag] AS NVARCHAR(60)))))' };
+  }
+
+  /** MovimentosFinanceiros (crédito do cliente: conta 1.<código do cliente>, D = crédito entrando, C = crédito usado). */
+  const contaCredito = (codigo) => `1.${txt(codigo)}`;
+  async function estruturaCredito(banco) {
+    const cols = await colunasGravaveis(banco, 'MovimentosFinanceiros').catch(() => null);
+    if (!cols || !['CONTA', 'TIPO', 'VALOR'].every((k) => cols.has(k))) return null;
+    const ident = await db.consultar(`SELECT COUNT(*) AS N FROM ${id(banco)}.sys.columns WHERE object_id = OBJECT_ID(@t) AND is_identity = 1`,
+      { t: `${id(banco)}.dbo.[MovimentosFinanceiros]` }).catch(() => [{ N: 1 }]);
+    return { tabela: `${id(banco)}.dbo.[MovimentosFinanceiros]`, cols, temIdentidade: num(ident[0] && ident[0].N) > 0,
+      saldo: "SUM(CASE WHEN UPPER(LTRIM(RTRIM(M.[Tipo]))) = 'D' THEN M.[Valor] WHEN UPPER(LTRIM(RTRIM(M.[Tipo]))) = 'C' THEN -M.[Valor] ELSE 0 END)" };
+  }
+  /** Movimentos do crédito de um cliente (para o botão direito): [{ data, tipo, origem, valor, historico, documento }] e o saldo. */
+  async function creditosDoCliente(banco, codigo) {
+    const e = await estruturaCredito(banco);
+    if (!e) throw new Error('Não achei a tabela MovimentosFinanceiros (com Conta, Tipo e Valor) nesta empresa.');
+    const col = (k, alias) => (e.cols.has(k) ? `M.${id(e.cols.get(k).nome)} AS ${alias}` : `NULL AS ${alias}`);
+    const r = await db.consultar(`SELECT ${col('DATA', 'Data')}, M.[Tipo], ${col('ORIGEM', 'Origem')}, M.[Valor], ${col('HISTORICO', 'Historico')}, ${col('DOCPAG', 'DocPag')}
+      FROM ${e.tabela} AS M WHERE LTRIM(RTRIM(M.[Conta])) = @c ORDER BY 1`, { c: contaCredito(codigo) });
+    const lista = r.map((x) => ({ data: data(x.Data), tipo: txt(x.Tipo).toUpperCase(), origem: txt(x.Origem), valor: r2(num(x.Valor)), historico: txt(x.Historico), documento: txt(x.DocPag) }));
+    const saldo = r2(lista.reduce((a, x) => a + (x.tipo === 'D' ? x.valor : x.tipo === 'C' ? -x.valor : 0), 0));
+    return { conta: contaCredito(codigo), lista, saldo };
+  }
+
   /** Tipos de recebimento do ERP da empresa, em ordem crescente de código (1, 2, 3...). */
   async function tiposRecebimento(banco) {
     const t = await tabelasCaixa(banco);
@@ -257,6 +298,74 @@ function criarErp(db) {
     });
   }
 
+  /** Nome do cliente: fantasia; se estiver vazio, a razão social (cada ERP/cliente preenche um). */
+  const exprNome = {};
+  async function nomeCliente(banco) {
+    if (exprNome[banco]) return exprNome[banco];
+    const m = await colunasGravaveis(banco, 'Clientes').catch(() => new Map());
+    const cols = ['Nome_Fanta', 'Razao', 'Razao_Social', 'RazaoSocial', 'Nome'].map((n) => m.get(n.toUpperCase())).filter(Boolean);
+    const partes = cols.map((c) => `NULLIF(LTRIM(RTRIM(CAST(K.${id(c.nome)} AS NVARCHAR(120)))), '')`);
+    exprNome[banco] = partes.length > 1 ? `COALESCE(${partes.join(', ')})` : partes[0] || 'CAST(NULL AS NVARCHAR(120))';
+    return exprNome[banco];
+  }
+
+  /**
+   * Carga dos títulos (rápido: duas consultas para a lista inteira, em vez de uma por título).
+   * Pedido = número antes do traço no documento (006670-A/A → pedido 006670), do mesmo cliente do título.
+   * Do pedido vem a carga; a carga é a de mesmo número com a data mais próxima do pedido (a partir dele).
+   * Situação da carga: A = acertada, L = liberada.
+   */
+  const estruturaCarga = {};
+  async function estruturaDaCarga(banco) {
+    if (estruturaCarga[banco] !== undefined) return estruturaCarga[banco];
+    const [pd, cg] = await Promise.all(['Pedidos', 'Cargas'].map((t) => colunasGravaveis(banco, t).catch(() => new Map())));
+    const tem = (m, n) => m.get(n.toUpperCase());
+    const num = tem(pd, 'Numero'), carga = tem(pd, 'Carga');
+    if (!num || !carga || !tem(cg, 'Carga') || !tem(cg, 'Data') || !tem(cg, 'Situacao')) return (estruturaCarga[banco] = null);
+    estruturaCarga[banco] = {
+      tam: Math.max(1, Math.min(20, largura(num, 8))),
+      cli: ['CodClFo', 'Cliente', 'CodCli'].map((x) => tem(pd, x)).find(Boolean) || null,
+      data: tem(pd, 'Data') || null,
+    };
+    return estruturaCarga[banco];
+  }
+  const semZ = (v) => txt(v).replace(/^0+(?=.)/, '');
+  async function cargasDosTitulos(banco, titulos) {
+    const E = await estruturaDaCarga(banco);
+    if (!E || !titulos.length) return new Map();
+    const numeroPedido = (doc) => { const p = txt(doc).split('-')[0].trim(); return /^\d+$/.test(p) && p.length <= E.tam ? p.padStart(E.tam, '0') : ''; };
+    const nums = [...new Set(titulos.map((t) => numeroPedido(t.documento)).filter(Boolean))];
+    const pedidos = new Map();   // numero → [{cliente, carga, data}]
+    for (let k = 0; k < nums.length; k += 800) {   // em blocos (limite de parâmetros do SQL Server)
+      const bloco = nums.slice(k, k + 800), prm = {};
+      bloco.forEach((n, i) => { prm['p' + i] = n; });
+      const r = await db.consultar(`SELECT LTRIM(RTRIM(CAST(P.[Numero] AS NVARCHAR(30)))) AS N, LTRIM(RTRIM(CAST(P.[Carga] AS NVARCHAR(10)))) AS C
+          ${E.cli ? `, LTRIM(RTRIM(CAST(P.${id(E.cli.nome)} AS NVARCHAR(30)))) AS K` : ''}${E.data ? `, P.${id(E.data.nome)} AS D` : ''}
+        FROM ${id(banco)}.dbo.[Pedidos] AS P WHERE P.[Numero] IN (${bloco.map((_, i) => '@p' + i).join(', ')})`, prm);
+      for (const x of r) { const l = pedidos.get(x.N) || []; l.push({ cliente: semZ(x.K), carga: txt(x.C), data: x.D ? new Date(x.D) : null }); pedidos.set(x.N, l); }
+    }
+    const numerosCarga = [...new Set([...pedidos.values()].flat().map((p) => p.carga).filter((c) => /[1-9A-Za-z]/.test(c)))];
+    const cargas = new Map();   // carga → [{data, sit}]
+    for (let k = 0; k < numerosCarga.length; k += 800) {
+      const bloco = numerosCarga.slice(k, k + 800), prm = {};
+      bloco.forEach((n, i) => { prm['c' + i] = n; });
+      const r = await db.consultar(`SELECT LTRIM(RTRIM(CAST(C.[Carga] AS NVARCHAR(10)))) AS C, C.[Data] AS D, LTRIM(RTRIM(CAST(C.[Situacao] AS NVARCHAR(5)))) AS S
+        FROM ${id(banco)}.dbo.[Cargas] AS C WHERE C.[Carga] IN (${bloco.map((_, i) => '@c' + i).join(', ')})`, prm);
+      for (const x of r) { const l = cargas.get(x.C) || []; l.push({ data: x.D ? new Date(x.D) : null, sit: txt(x.S).toUpperCase() }); cargas.set(x.C, l); }
+    }
+    const res = new Map();
+    for (const t of titulos) {
+      const lista = pedidos.get(numeroPedido(t.documento)) || [];
+      const p = E.cli ? lista.find((x) => x.cliente === semZ(t.codigo)) : lista[0];
+      if (!p || !/[1-9A-Za-z]/.test(p.carga)) continue;
+      const cs = cargas.get(p.carga) || [];
+      const nota = (c) => (!p.data || !c.data ? [0, 0] : [c.data >= p.data ? 0 : 1, Math.abs(c.data - p.data)]);
+      const c = cs.slice().sort((a, b) => { const x = nota(a), y = nota(b); return x[0] - y[0] || x[1] - y[1]; })[0];
+      res.set(t.documento, { carga: p.carga, situacao: c ? c.sit : '' });
+    }
+    return res;
+  }
+
   /** Contas a Receber em aberto da empresa, pelos filtros (vencimento de/até, tipo de documento, cliente/documento). */
   async function localizar(banco, f) {
     const de = lerData(f && f.de), ate = lerData(f && f.ate);
@@ -264,24 +373,59 @@ function criarErp(db) {
     if (de > ate) throw new Error('No vencimento, a data inicial é depois da final.');
     const prm = { de, ate: new Date(ate.getFullYear(), ate.getMonth(), ate.getDate() + 1) };
     let onde = 'CR.[DataVen] >= @de AND CR.[DataVen] < @ate';
-    if (txt(f.tipoDoc)) { onde += ' AND LTRIM(RTRIM(CAST(CR.[TipoDoc] AS NVARCHAR(10)))) = @td'; prm.td = txt(f.tipoDoc); }
+    const NOME = await nomeCliente(banco);
+    // tipo de documento: um ou vários (nenhum = todos)
+    const tipos = [...new Set([].concat(f.tiposDoc || [], f.tipoDoc || []).map(txt).filter(Boolean))].slice(0, 200);
+    if (tipos.length) { onde += ` AND LTRIM(RTRIM(CAST(CR.[TipoDoc] AS NVARCHAR(10)))) IN (${tipos.map((_, i) => '@td' + i).join(', ')})`; tipos.forEach((t, i) => { prm['td' + i] = t; }); }
     if (txt(f.busca)) {
-      onde += ` AND (CAST(CR.[DocPag] AS NVARCHAR(60)) LIKE @b OR CAST(K.[Nome_Fanta] AS NVARCHAR(120)) LIKE @b OR LTRIM(RTRIM(CAST(CR.[Codigo] AS NVARCHAR(30)))) = @bc)`;
+      // valor: 290,16 / 1.127,21 / 290.16 / 290 → acha o título com esse valor
+      const b = txt(f.busca).replace(/^R\$\s*/i, '');
+      const m = /^\d{1,3}(\.\d{3})+(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(b) ? b.replace(/\./g, '').replace(',', '.') : /^\d+\.\d{1,2}$/.test(b) ? b : '';
+      const valor = m ? Number(m) : NaN;
+      const porValor = Number.isFinite(valor) && valor > 0 ? ' OR ABS(CR.[ValPre] - @bv) < 0.005' : '';
+      onde += ` AND (CAST(CR.[DocPag] AS NVARCHAR(60)) LIKE @b OR ${NOME} LIKE @b OR LTRIM(RTRIM(CAST(CR.[Codigo] AS NVARCHAR(30)))) = @bc${porValor})`;
       prm.b = `%${txt(f.busca)}%`; prm.bc = txt(f.busca);
+      if (porValor) prm.bv = valor;
     }
     const r = await db.consultar(`
-      SELECT TOP 3000 CR.[DocPag], CR.[Codigo], K.[Nome_Fanta], T.[Abrev_Doc], CR.[TipoDoc], CR.[DataEmi], CR.[DataVen],
+      SELECT TOP 3000 CR.[DocPag], CR.[Codigo], ${NOME} AS Nome, T.[Abrev_Doc], CR.[TipoDoc], CR.[DataEmi], CR.[DataVen],
              CR.[ValPre], CR.[Juros_Dia], CR.[ValorMulta], CR.[Observacao]
       FROM ${id(banco)}.dbo.[Contas a Receber] AS CR
       LEFT JOIN ${id(banco)}.dbo.[Clientes] AS K ON K.[Codigo] = CR.[Codigo]
       LEFT JOIN ${id(banco)}.dbo.[Tipos de Documentos a Receber] AS T ON T.[Codigo] = CR.[TipoDoc]
       WHERE ${onde}
-      ORDER BY CR.[DataVen], K.[Nome_Fanta], CR.[DocPag]`, prm);
-    return r.map((x) => ({
-      documento: txt(x.DocPag), codigo: txt(x.Codigo), nome: txt(x.Nome_Fanta) || txt(x.Codigo),
+      ORDER BY CR.[DataVen], 3, CR.[DocPag]`, prm);
+    const lista = r.map((x) => ({
+      documento: txt(x.DocPag), codigo: txt(x.Codigo), nome: txt(x.Nome) || txt(x.Codigo),
       tipo: txt(x.Abrev_Doc) || txt(x.TipoDoc), emissao: data(x.DataEmi), vencimento: data(x.DataVen),
       valor: r2(num(x.ValPre)), taxaJuros: num(x.Juros_Dia), multa: r2(num(x.ValorMulta)), observacao: txt(x.Observacao),
+      carga: '', situacaoCarga: '', recAnterior: 0, qtdRecAnterior: 0, credito: 0,
     }));
+    // recebimento anterior: lançado para o título e ainda não baixado
+    const rp = lista.length ? await sqlRecPendentes(banco).catch(() => null) : null;
+    if (rp) {
+      const pend = await db.consultar(`SELECT ${rp.cod} AS C, ${rp.doc} AS D, SUM(R.[Valor]) AS RecPend, COUNT(*) AS Qtd
+        FROM ${rp.tabela} AS R WHERE ${rp.onde} AND ISNULL(LTRIM(RTRIM(CAST(R.[DocPag] AS NVARCHAR(60)))), '') <> ''
+        GROUP BY ${rp.cod}, ${rp.doc}`).catch(() => []);
+      const m = new Map(pend.map((x) => [`${txt(x.C)}|${txt(x.D).toUpperCase()}`, x]));
+      for (const t of lista) {
+        const x = m.get(`${t.codigo}|${t.documento.toUpperCase()}`);
+        if (x && r2(num(x.RecPend)) > 0) { t.recAnterior = r2(num(x.RecPend)); t.qtdRecAnterior = num(x.Qtd); }
+      }
+    }
+    // crédito do cliente (adiantamento): saldo da conta 1.<cliente> nos MovimentosFinanceiros
+    const ec = lista.length ? await estruturaCredito(banco).catch(() => null) : null;
+    if (ec) {
+      const sc = await db.consultar(`SELECT LTRIM(RTRIM(M.[Conta])) AS Conta, ${ec.saldo} AS SaldoCred FROM ${ec.tabela} AS M
+        WHERE M.[Conta] LIKE '1.%' GROUP BY LTRIM(RTRIM(M.[Conta])) HAVING ${ec.saldo} > 0.005`).catch(() => []);
+      const m = new Map(sc.map((x) => [txt(x.Conta), r2(num(x.SaldoCred))]));
+      for (const t of lista) t.credito = m.get(contaCredito(t.codigo)) || 0;
+    }
+    if (f.verCarga) {   // só quando a flag "Exibir situação da carga" está marcada
+      const cg = await cargasDosTitulos(banco, lista).catch(() => new Map());
+      for (const t of lista) { const c = cg.get(t.documento); if (c) { t.carga = c.carga; t.situacaoCarga = c.situacao; } }
+    }
+    return lista;
   }
 
   /**
@@ -316,6 +460,9 @@ function criarErp(db) {
       if (retencoes.some((x) => !x.tipo)) throw new Error(`Escolha o tipo de cada retenção do título ${doc}.`);
       return { doc, i, dataPag, dataRec, principal, desconto: nn(i.desconto), multa: nn(i.multa), juros: nn(i.juros), retencoes,
         retencao: r2(retencoes.reduce((a, x) => a + x.valor, 0)), total: 0, parcial: false,
+        recInformado: i.recAnterior === null || i.recAnterior === undefined || i.recAnterior === '' ? null : r2(num(i.recAnterior)),
+        restInformado: i.restante === null || i.restante === undefined || i.restante === '' ? null : r2(num(i.restante)),
+        recAnterior: 0, restante: 0, credito: Math.max(0, r2(num(i.credito))), codigo: '',
         cliente: '', mov: null, nroBaixa: '', valorErp: 0 };
     });
 
@@ -375,14 +522,29 @@ function criarErp(db) {
     const numerosDoDia = new Map();
     let proxBaixa;
 
+    const NOME = await nomeCliente(banco);
+    const rp = await sqlRecPendentes(banco).catch(() => null);
+    const colTr = bx.get('TIPOREC');
+    const tipoRecAnterior = colTr && !/char|text/.test(colTr.tipo) ? 99 : '99';   // 99 = Rec. Anterior no ERP
+    // crédito do cliente (adiantamento)
+    let ec = null, tipoCredito = null;
+    if (plano.some((p) => p.credito > 0)) {
+      ec = await estruturaCredito(banco);
+      if (!ec) throw new Error(`Não achei a tabela MovimentosFinanceiros (com Conta, Tipo e Valor) da empresa ${empresa}: não dá para usar o crédito do cliente. Nada foi gravado.`);
+      const fc = formas.find((x) => /^cr[eé]dito/i.test(x.nome)) || formas.find((x) => Number(x.codigo) === 6);
+      const cod06 = fc ? fc.codigo : '06';
+      tipoCredito = colTr && !/char|text/.test(colTr.tipo) ? Number(cod06) : cod06;
+    }
+    const saldoCredito = new Map();   // cliente → crédito que ainda dá para usar nesta baixa
     await db.transacao(async (tx) => {
       for (const p of plano) {
-        const n = (await tx.consultar(`SELECT COUNT(*) AS N, MAX(CR.[ValPre]) AS V, MAX(CAST(K.[Nome_Fanta] AS NVARCHAR(120))) AS Nome
+        const n = (await tx.consultar(`SELECT COUNT(*) AS N, MAX(CR.[ValPre]) AS V, MAX(${NOME}) AS Nome, MAX(LTRIM(RTRIM(CAST(CR.[Codigo] AS NVARCHAR(30))))) AS Cod
           FROM ${ABE} AS CR WITH (UPDLOCK) LEFT JOIN ${CLI} AS K ON K.[Codigo] = CR.[Codigo] WHERE ${onde}`, { doc: p.doc }))[0];
         if (!n || !num(n.N)) throw new Error(`O título ${p.doc} não está mais no Contas a Receber do ERP (já foi baixado?). Nada foi gravado.`);
         if (num(n.N) > 1) throw new Error(`O documento ${p.doc} aparece ${n.N} vezes no Contas a Receber do ERP: baixe esse no ERP. Nada foi gravado.`);
         p.valorErp = r2(num(n.V));
         p.cliente = txt(n.Nome);
+        p.codigo = txt(n.Cod);
         // integral: o principal é o valor que está hoje no ERP; parcial: o que foi informado (menor que o valor)
         if (p.principal === null || p.principal >= p.valorErp - 0.005) p.principal = p.valorErp;
         p.parcial = p.principal < p.valorErp - 0.005;
@@ -393,8 +555,41 @@ function criarErp(db) {
         p.total = r2(bruto - p.retencao);
         if (p.total <= 0 && !p.retencao) throw new Error(`O total do título ${p.doc} ficou zerado. Nada foi gravado.`);
 
+        // recebimento anterior (lançado e ainda não baixado): vira a linha 99 e só o restante entra no caixa
+        if (rp) {
+          const rr = (await tx.consultar(`SELECT SUM(R.[Valor]) AS RecPend, COUNT(*) AS Qtd FROM ${rp.tabela} AS R WITH (UPDLOCK)
+            WHERE ${rp.onde} AND ${rp.cod} = (SELECT TOP 1 LTRIM(RTRIM(CAST(CR.[Codigo] AS NVARCHAR(30)))) FROM ${ABE} AS CR WHERE ${onde}) AND ${rp.doc} = UPPER(@doc)`, { doc: p.doc }))[0];
+          p.recAnterior = r2(num(rr && rr.RecPend));
+        }
+        // crédito do cliente: não pode passar do saldo (somando os títulos do mesmo cliente nesta baixa)
+        if (p.credito > 0) {
+          const cc = contaCredito(p.codigo);
+          if (!saldoCredito.has(cc)) {
+            const sq = (await tx.consultar(`SELECT ${ec.saldo} AS SaldoCred FROM ${ec.tabela} AS M WITH (UPDLOCK, HOLDLOCK) WHERE LTRIM(RTRIM(M.[Conta])) = @c`, { c: cc }))[0];
+            saldoCredito.set(cc, r2(num(sq && sq.SaldoCred)));
+          }
+          const disp = saldoCredito.get(cc);
+          if (p.credito > disp + 0.005) throw new Error(`O crédito usado no título ${p.doc} (${moeda(p.credito)}) é maior que o crédito disponível do cliente ${p.codigo} (${moeda(disp)}). Nada foi gravado.`);
+          saldoCredito.set(cc, r2(disp - p.credito));
+        }
+        if (p.recAnterior > 0 || p.credito > 0) {
+          if (p.restInformado === null) throw new Error(`O título ${p.doc} usa ${p.recAnterior > 0 ? `recebimento anterior de ${moeda(p.recAnterior)}` : `crédito do cliente de ${moeda(p.credito)}`}: informe o restante. Nada foi gravado.`);
+          p.restante = r2(p.total - p.recAnterior - p.credito);
+          if (p.restante < -0.005) throw new Error(`No título ${p.doc}, recebimento anterior + crédito (${moeda(p.recAnterior + p.credito)}) passam do total a receber (${moeda(p.total)}). Nada foi gravado.`);
+          if (Math.abs(p.restInformado - p.restante) > 0.005) throw new Error(`O título ${p.doc} não fecha com os recebimentos: ${p.recAnterior > 0 ? `anterior ${moeda(p.recAnterior)} + ` : ''}${p.credito > 0 ? `crédito ${moeda(p.credito)} + ` : ''}restante ${moeda(p.restInformado)} = ${moeda(p.recAnterior + p.credito + p.restInformado)}, mas o total recebido é ${moeda(p.total)}. Nada foi gravado.`);
+          p.restante = Math.max(0, p.restante);
+        }
+        if (p.recAnterior > 0) {
+          if (p.recInformado === null || p.restInformado === null) throw new Error(`O título ${p.doc} tem recebimento anterior de ${moeda(p.recAnterior)} lançado no ERP: clique nele na grade de baixa e informe o restante. Nada foi gravado.`);
+          if (Math.abs(p.recInformado - p.recAnterior) > 0.005) throw new Error(`O recebimento anterior do título ${p.doc} mudou no ERP (agora ${moeda(p.recAnterior)}, na tela ${moeda(p.recInformado)}): localize de novo. Nada foi gravado.`);
+          if (p.parcial) throw new Error(`O título ${p.doc} tem recebimento anterior de ${moeda(p.recAnterior)}: baixe o título inteiro (não dá baixa parcial). Nada foi gravado.`);
+        } else {
+          if (p.recInformado > 0) throw new Error(`O recebimento anterior do título ${p.doc} não está mais pendente no ERP: localize de novo. Nada foi gravado.`);
+          if (!(p.credito > 0)) p.restante = p.total;
+        }
+
         // 2. entrada no caixa/banco: conta e grupo vêm do tipo de recebimento
-        if (f.conta && p.total > 0) {
+        if (f.conta && p.restante > 0) {
           if (caixa.contas) {
             const ct = (await tx.consultar(`SELECT [Descricao], [DataAbert], [DataEncer], [DataFecha] FROM ${caixa.contas} WHERE LTRIM(RTRIM([Codigo])) = @c`, { c: f.conta }))[0];
             if (!ct) throw new Error(`A conta ${f.conta} do tipo de recebimento "${f.nome}" não existe no cadastro de contas do caixa/banco. Nada foi gravado.`);
@@ -418,7 +613,7 @@ function criarErp(db) {
           await tx.executar(`
             INSERT INTO ${caixa.movimento} ([Data], [Numero], [Grupo], [Conta], [Tipo], [Hist1], [Hist2], [Hist3], [Valor])
             VALUES (@d, @n, @g, @c, @tp, @h1, @h2, @h3, @v)`, {
-            d: p.dataPag, n: numero, g: f.grupo || null, c: f.conta, tp: tipoEntrada, h1: hist.slice(0, 50), h2: hist.slice(50, 100), h3: '', v: p.total,
+            d: p.dataPag, n: numero, g: f.grupo || null, c: f.conta, tp: tipoEntrada, h1: hist.slice(0, 50), h2: hist.slice(50, 100), h3: '', v: p.restante,
           });
           p.mov = { numero, conta: f.conta, grupo: f.grupo };
         }
@@ -444,9 +639,44 @@ function criarErp(db) {
           else throw new Error(`A tabela de baixas do ERP tem a coluna obrigatória ${c.nome} (${c.tipo}) que o programa não sabe preencher. Nada foi gravado.`);
         }
         const colsBx = [...bx.values()].filter((c) => vb.has(c.nome.toUpperCase()));
-        await tx.executar(`INSERT INTO ${caixa.baixas} (${colsBx.map((c) => id(c.nome)).join(', ')}) VALUES (${colsBx.map((c) => vb.get(c.nome.toUpperCase())).join(', ')})`, {
-          nb: nroBaixa, tr: f.codigo, drec: p.dataRec, v: p.total, dpag: p.dataPag, nl: p.mov ? p.mov.numero : '',
-        });
+        const insBx = `INSERT INTO ${caixa.baixas} (${colsBx.map((c) => id(c.nome)).join(', ')}) VALUES (${colsBx.map((c) => vb.get(c.nome.toUpperCase())).join(', ')})`;
+        // o que entrou agora (tipo escolhido, com o lançamento do caixa); sem recebimento anterior é o total
+        if (p.restante > 0 || (!p.recAnterior && !p.credito)) {
+          await tx.executar(insBx, { nb: nroBaixa, tr: f.codigo, drec: p.dataRec, v: p.restante, dpag: p.dataPag, nl: p.mov ? p.mov.numero : '' });
+        }
+        // recebimento anterior: TipoRec 99, sem lançamento (o caixa já foi movimentado quando ele foi lançado)
+        if (p.recAnterior > 0) {
+          await tx.executar(insBx, { nb: nroBaixa, tr: tipoRecAnterior, drec: p.dataRec, v: p.recAnterior, dpag: p.dataPag, nl: '' });
+        }
+        // crédito do cliente: tipo Credito (06) na baixa, sem caixa, e o C que consome o crédito nos MovimentosFinanceiros
+        if (p.credito > 0) {
+          await tx.executar(insBx, { nb: nroBaixa, tr: tipoCredito, drec: p.dataRec, v: p.credito, dpag: p.dataPag, nl: '' });
+          const vm = new Map();
+          const doTit = (nome) => (abe.has(nome) ? `CR.${id(abe.get(nome).nome)}` : null);
+          for (const c of ec.cols.values()) {
+            const k = c.nome.toUpperCase();
+            if (k === 'EMPRESA') vm.set(k, doTit('EMPRESA') || "''");
+            else if (k === 'DATA') vm.set(k, '@md');
+            else if (k === 'CONTA') vm.set(k, '@mc');
+            else if (k === 'TIPO') vm.set(k, "'C'");
+            else if (k === 'ORIGEM') vm.set(k, "'R'");
+            else if (k === 'VALOR') vm.set(k, '@mv');
+            else if (k === 'HISTORICO') vm.set(k, '@mh');
+            else if (k === 'DOCPAG') vm.set(k, '@doc');
+            else if (k === 'ID' && !ec.temIdentidade) vm.set(k, `(SELECT ISNULL(MAX([Id]), 0) + 1 FROM ${ec.tabela} WITH (UPDLOCK, HOLDLOCK))`);
+            else if (!c.vazio && !c.padrao) {
+              if (/char|text/.test(c.tipo)) vm.set(k, "''");
+              else if (/int|numeric|decimal|money|float|real|bit/.test(c.tipo)) vm.set(k, '0');
+              else if (/date|time/.test(c.tipo)) vm.set(k, '@md');
+              else throw new Error(`A tabela MovimentosFinanceiros tem a coluna obrigatória ${c.nome} (${c.tipo}) que o programa não sabe preencher. Nada foi gravado.`);
+            }
+          }
+          const cm = [...ec.cols.values()].filter((c) => vm.has(c.nome.toUpperCase()));
+          const hc = ec.cols.get('HISTORICO');
+          await tx.executar(`INSERT INTO ${ec.tabela} (${cm.map((c) => id(c.nome)).join(', ')})
+            SELECT ${cm.map((c) => vm.get(c.nome.toUpperCase())).join(', ')} FROM ${ABE} AS CR WHERE ${onde}`,
+          { doc: p.doc, md: p.dataPag, mc: contaCredito(p.codigo), mv: p.credito, mh: `Valor cfe. doc. ${p.doc}`.slice(0, hc ? largura(hc, 100) : 100) });
+        }
         p.nroBaixa = String(nroBaixa);
 
         // 4. Contas Recebidas: tudo o que tem o mesmo nome no Contas a Receber + os campos do pagamento
@@ -527,20 +757,41 @@ function criarErp(db) {
     const total = plano.reduce((a, p) => a + p.total, 0);
     const retTotal = plano.reduce((a, p) => a + p.retencao, 0);
     const parciais = plano.filter((p) => p.parcial).length;
+    const recTot = r2(plano.reduce((a, p) => a + p.recAnterior, 0));
+    const credTot = r2(plano.reduce((a, p) => a + p.credito, 0));
     const semCaixa = plano.filter((p) => !p.mov).length;
     return {
       mensagem: `Baixado(s) ${plano.length} título(s) da ${empresa} no ERP · total ${moeda(total)} · ${f.codigo} - ${f.nome}.`
         + `${retTotal > 0 ? ` Retenções: ${moeda(retTotal)}.` : ''}`
+        + `${recTot > 0 ? ` Recebimento anterior (99 - Rec. Anterior, sem caixa): ${moeda(recTot)}.` : ''}`
+        + `${credTot > 0 ? ` Crédito do cliente usado (sem caixa): ${moeda(credTot)}.` : ''}`
         + `${parciais ? ` ${parciais} parcial(is): o saldo continua no Contas a Receber.` : ''}`
         + ` ${plano.length - semCaixa} lançamento(s) no caixa/banco${semCaixa ? `; ${semCaixa} sem lançamento (o tipo de recebimento não tem conta)` : ''}.`
         + (ev ? '' : ` ATENÇÃO: o evento do sistema não foi gravado (${caixa.avisoEventos || 'tabela não achada'}).`),
       baixas: plano.map((p) => ({ documento: p.doc, cliente: p.cliente, recebimento: fmtData(p.dataRec), baixa: fmtData(p.dataPag), principal: p.principal,
-        desconto: p.desconto, multa: p.multa, juros: p.juros, retencao: p.retencao, total: p.total, parcial: p.parcial, nroBaixa: p.nroBaixa, lancamento: p.mov ? p.mov.numero : '' })),
+        desconto: p.desconto, multa: p.multa, juros: p.juros, retencao: p.retencao, recAnterior: p.recAnterior, credito: p.credito, total: p.total, parcial: p.parcial, nroBaixa: p.nroBaixa, lancamento: p.mov ? p.mov.numero : '' })),
       tipoRecebimento: `${f.codigo} - ${f.nome}`,
     };
   }
 
-  return { periodoAberto, tabelasCaixa, tiposRecebimento, tiposRetencao, tiposDocumento, localizar, baixar, limparCache: () => cacheCaixa.clear() };
+  /** Recebimentos lançados para um título e ainda não baixados (como a lista de recebimentos do ERP):
+   *  [{ pagamento, recebimento, tipo, nomeTipo, valor, lancamento }] */
+  async function recebimentosDoTitulo(banco, codigo, documento) {
+    const rp = await sqlRecPendentes(banco);
+    if (!rp) throw new Error('A tabela de recebimentos do ERP desta empresa não tem Codigo e DocPag: não dá para ligar os recebimentos ao título.');
+    const r = await db.consultar(`SELECT R.[DataPag], R.[DataBaixa], R.[TipoRec], R.[Valor], R.[NroLanc] FROM ${rp.tabela} AS R
+      WHERE ${rp.onde} AND ${rp.cod} = @c AND ${rp.doc} = UPPER(@d) ORDER BY R.[DataPag], R.[NroLanc]`, { c: txt(codigo), d: txt(documento) });
+    const { lista: tipos } = await tiposRecebimento(banco).catch(() => ({ lista: [] }));
+    return r.map((x) => {
+      const tp = txt(x.TipoRec), t = tipos.find((y) => y.codigo.toUpperCase() === tp.toUpperCase() || (Number(y.codigo) && Number(y.codigo) === Number(tp)));
+      return { pagamento: data(x.DataPag), recebimento: data(x.DataBaixa), tipo: tp, nomeTipo: t ? t.nome : '', valor: r2(num(x.Valor)), lancamento: txt(x.NroLanc) };
+    });
+  }
+
+  return { periodoAberto, tabelasCaixa, tiposRecebimento, tiposRetencao, tiposDocumento, localizar, baixar, recebimentosDoTitulo, creditosDoCliente,
+    /** carga e situação de títulos já localizados: { documento: { carga, situacao } } */
+    cargas: async (banco, titulos) => Object.fromEntries(await cargasDosTitulos(banco, titulos || [])),
+    limparCache: () => { cacheCaixa.clear(); for (const o of [exprNome, estruturaCarga]) for (const k of Object.keys(o)) delete o[k]; } };
 }
 
 module.exports = { criarErp, encargos, lerData, fmtData };

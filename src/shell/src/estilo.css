@@ -125,11 +125,13 @@ img { display: block; }
   align-items: center;
   min-width: 0;
   max-width: 260px;
+  flex: 0 1 220px; /* todas encolhem por igual; abaixo do mínimo, as que sobram vão para a lista "+N" */
   border-left: 1px solid #2a3643;
 }
 .aba.ativa { background: #223040; }
 .aba.ativa::after { background: var(--cor); }
 .aba-abrir {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -143,7 +145,13 @@ img { display: block; }
 }
 .aba.ativa .aba-abrir, .aba-abrir:hover { color: #fff; }
 .aba-abrir img { width: 20px; height: 20px; border-radius: 5px; flex: none; object-fit: contain; }
-.aba-abrir span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.aba-abrir > span:not(.aba-icone) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.aba-abrir .aba-icone { position: relative; display: grid; flex: none; overflow: visible; }
+.aba-num {
+  position: absolute; right: -7px; bottom: -5px; min-width: 15px; height: 15px; padding: 0 3px;
+  border-radius: 8px; background: var(--cor, #14a3ad); color: #fff; border: 1.5px solid #16202b;
+  font: 700 10px/12px var(--texto, system-ui); text-align: center;
+}
 .aba-fechar {
   width: 26px;
   height: 26px;
@@ -159,6 +167,15 @@ img { display: block; }
 }
 .aba-fechar:hover { background: #33424f; color: #fff; }
 .aba-fechar svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+/* "+" para abrir outra aba do mesmo sistema: aparece ao passar o mouse (e sempre na aba ativa) */
+.aba-nova {
+  width: 22px; height: 22px; margin-right: -2px; display: none; place-items: center; flex: none;
+  border: 0; border-radius: 6px; background: none; color: #8b98a4; cursor: pointer;
+}
+/* escondido não ocupa espaço (sobra para o nome) */
+.aba:hover .aba-nova, .aba.ativa .aba-nova, .aba-nova:focus-visible { display: grid; }
+.aba-nova:hover { background: #33424f; color: #fff; }
+.aba-nova svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 
 .pilula {
   align-self: center;
@@ -935,3 +952,35 @@ input[type=checkbox]:disabled { cursor: not-allowed; opacity: 0.35; }
 .categoria-titulo::after { content: ''; flex: 1; height: 1px; background: var(--linha-suave); }
 .categoria .cards { margin-top: 0; }
 .pagina .categoria:first-of-type { margin-top: 8px; }
+
+/* abas que não cabem: botão "+N" no fim e a lista suspensa delas */
+.abas { overflow: visible; }
+.abas-mais { position: relative; display: flex; align-items: center; flex: none; padding: 0 6px; border-left: 1px solid #2a3643; }
+.abas-mais-botao {
+  display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px;
+  border: 1px solid #3a4856; border-radius: 8px; background: none; color: #d7dee4;
+  font: 600 13px var(--texto, system-ui); cursor: pointer;
+}
+.abas-mais-botao:hover, .abas-mais-botao.aberto { background: #223040; color: #fff; }
+.abas-mais-botao svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.abas-lista {
+  position: absolute; z-index: 60; top: calc(100% + 6px); right: 0; width: 300px; max-height: 70vh; overflow-y: auto;
+  padding: 8px; border-radius: 12px; background: var(--papel); color: var(--tinta);
+  box-shadow: 0 14px 40px rgba(22, 32, 43, 0.28);
+}
+.abas-lista-titulo { padding: 4px 8px 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-2); }
+.abas-lista-item { display: flex; align-items: center; border-radius: 8px; }
+.abas-lista-item:hover { background: var(--hover); }
+.abas-lista-abrir {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px;
+  border: 0; background: none; color: inherit; font: 500 14px var(--texto, system-ui); text-align: left; cursor: pointer;
+}
+.abas-lista-abrir img { width: 20px; height: 20px; border-radius: 5px; }
+.abas-lista-abrir > span:not(.aba-icone) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.abas-lista-abrir .aba-num { border-color: var(--papel); }
+.abas-lista-fechar {
+  width: 28px; height: 28px; margin-right: 4px; display: grid; place-items: center; flex: none;
+  border: 0; border-radius: 6px; background: none; color: var(--tinta-2); cursor: pointer;
+}
+.abas-lista-fechar:hover { background: var(--nevoa, #e9edf0); color: var(--tinta); }
+.abas-lista-fechar svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }

@@ -111,14 +111,60 @@ export function erro(e: unknown): void {
 }
 
 let carregandoN = 0;
+// barra de progresso do "carregando": com o progresso real (progressoCarregando) mostra quantas partes já
+// chegaram; sem ele, avança por estimativa (rápido no começo e cada vez mais devagar) até a resposta chegar.
+let carregandoDesde = 0;
+let timerBarra: number | undefined;
+let progressoReal: { feitos: number; total: number } | null = null;
+function estiloBarra(): void {
+  if (document.getElementById('estilo-barra-carregando')) return;
+  const st = document.createElement('style');
+  st.id = 'estilo-barra-carregando';
+  st.textContent = `#carregando .carregando-barra{width:320px;max-width:70vw;height:8px;border-radius:999px;background:#D6DDE6;overflow:hidden}
+#carregando .carregando-barra>div{height:100%;width:0;border-radius:999px;background:var(--acento,#1F7A5A);transition:width .35s ease}
+#carregando .carregando-pct{font-size:12px;color:var(--suave,#6A7689);font-variant-numeric:tabular-nums;margin-top:-4px}`;
+  document.head.appendChild(st);
+}
+function desenharBarra(): void {
+  const el = document.getElementById('carregando');
+  if (!el) return;
+  const barra = el.querySelector('.carregando-barra > div') as HTMLElement | null, rot = el.querySelector('.carregando-pct') as HTMLElement | null;
+  if (!barra || !rot) return;
+  const ms = Date.now() - carregandoDesde, seg = Math.floor(ms / 1000);
+  const f = progressoReal && progressoReal.total > 0 ? Math.min(1, progressoReal.feitos / progressoReal.total) : Math.min(0.95, 1 - Math.exp(-ms / 9000));
+  barra.style.width = `${Math.round(f * 100)}%`;
+  rot.textContent = progressoReal ? `${Math.round(f * 100)}% · ${progressoReal.feitos} de ${progressoReal.total} partes · ${seg} s` : `${Math.round(f * 100)}% · ${seg} s`;
+}
+/** Progresso real do carregamento em andamento (ex.: 5 de 17 consultas prontas). */
+export function progressoCarregando(feitos: number, total: number): void {
+  progressoReal = { feitos, total };
+  desenharBarra();
+}
+
 export function carregando(liga: boolean, texto = 'Carregando...'): void {
   let el = document.getElementById('carregando');
   if (!el) {
     el = h('div', { id: 'carregando' }, h('div', { class: 'spinner' }), h('div', { class: 'carregando-texto' }));
     document.body.appendChild(el);
   }
+  if (!el.querySelector('.carregando-barra')) {
+    estiloBarra();
+    el.appendChild(h('div', { class: 'carregando-barra' }, h('div')));
+    el.appendChild(h('div', { class: 'carregando-pct' }));
+  }
+  const antes = carregandoN;
   carregandoN = Math.max(0, carregandoN + (liga ? 1 : -1));
-  (el.querySelector('.carregando-texto') as HTMLElement).textContent = texto;
+  if (liga) (el.querySelector('.carregando-texto') as HTMLElement).textContent = texto;
+  if (antes === 0 && carregandoN > 0) {
+    carregandoDesde = Date.now();
+    progressoReal = null;
+    (el.querySelector('.carregando-barra > div') as HTMLElement).style.width = '0%';
+    desenharBarra();
+    if (timerBarra === undefined) timerBarra = window.setInterval(desenharBarra, 250);
+  } else if (carregandoN === 0) {
+    if (timerBarra !== undefined) { window.clearInterval(timerBarra); timerBarra = undefined; }
+    progressoReal = null;
+  }
   el.classList.toggle('ativo', carregandoN > 0);
 }
 

@@ -10,7 +10,7 @@ const ouvir = (canal) => (fn) => {
 
 contextBridge.exposeInMainWorld('parallello', {
   estado: () => chamar('estado'),
-  abrir: (id) => chamar('abrir', id),
+  abrir: (id, opcoes) => chamar('abrir', id, opcoes), // { nova: true } = outra aba do mesmo sistema
   mostrar: (id) => chamar('mostrar', id),
   fechar: (id) => chamar('fechar', id),
   cobrir: (sim) => chamar('cobrir', sim),

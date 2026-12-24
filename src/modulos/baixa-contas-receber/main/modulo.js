@@ -138,6 +138,10 @@ module.exports = function criarModulo(ctx) {
       } catch { return []; }
     },
     async recarregar() { for (const r of porConexao.values()) r.erp.limparCache(); return true; },
+    /* ---- botão direito: recebimentos do título, crédito do cliente, situação das cargas ---- */
+    async recebimentos({ banco, codigo, documento }) { const { erp, perfil } = await daConexao(banco); return erp.recebimentosDoTitulo(perfil.banco, codigo, documento); },
+    async creditos({ banco, codigo }) { const { erp, perfil } = await daConexao(banco); return erp.creditosDoCliente(perfil.banco, codigo); },
+    async cargas({ banco, titulos }) { const { erp, perfil } = await daConexao(banco); return erp.cargas(perfil.banco, titulos); },
     async abrirPastaDados() { exigirConfig(); await shell.openPath(ctx.pastaDados); return true; },
     /* ---- configurações (Ctrl+Shift+B): senha master do Parallello ---- */
     async senhaConfigDefinida() { return true; },

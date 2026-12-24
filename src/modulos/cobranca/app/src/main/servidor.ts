@@ -19,7 +19,7 @@ import { chaveWebhook, extrairMensagens, registrarRecebidas } from './services/w
 import { acordoPortal, dadosPortal, lerConfigPortal, mensagemPortal, pixPortal, simularPortalToken, statusPixPortal } from './services/portal';
 import { paginaExpirada, paginaPortal } from './services/portalPagina';
 import { salvarCertificado } from './services/pix';
-import { empresa } from './services/painel';
+import { empresa, preaquecerPainel } from './services/painel';
 import { contexto, type Contexto } from './services/usuarios';
 import { pastaDados } from './config';
 import { auditar } from './services/auditoria';
@@ -349,6 +349,14 @@ const atender = (req: http.IncomingMessage, res: http.ServerResponse) => {
   });
 };
 const servidor = http.createServer(atender);
+/** Conexões mantidas abertas (keep-alive): o padrão do Node fecha a conexão parada depois de 5 s, e um cliente
+ *  que reaproveita essa conexão no mesmo instante recebe "ECONNRESET" (visto no teste de carga com 20 operadores).
+ *  Mantém por 65 s, acima do tempo que navegadores e o teste de carga guardam a conexão parada. */
+function ajustarConexoes(s: http.Server | https.Server): void {
+  s.keepAliveTimeout = 65000;
+  s.headersTimeout = 66000;
+}
+ajustarConexoes(servidor);
 
 /**
  * HTTPS opcional: coloque em dados\https um certificado.pfx (e a senha em senha.txt, se tiver)
@@ -369,6 +377,7 @@ function iniciarHttps(): void {
   if (!op) return;
   try {
     servidorHttps = https.createServer(op, atender);
+    ajustarConexoes(servidorHttps);
     servidorHttps.on('error', (e) => console.error(`HTTPS não iniciou: ${(e as Error).message}`));
     servidorHttps.listen(PORTA_HTTPS, '0.0.0.0', () => {
       console.log(`  Com HTTPS:          https://${os.hostname()}:${PORTA_HTTPS}`);
@@ -410,6 +419,8 @@ servidor.listen(PORTA, ENDERECO, async () => {
   if (await tentarConectar()) {
     console.log('Banco de dados conectado.');
     agendarDistribuicao();
+    // deixa o histórico e os títulos em memória: o primeiro login não espera a leitura completa
+    preaquecerPainel();
   } else {
     console.log('Banco ainda não configurado ou fora do ar: abra o endereço acima para configurar.');
   }

@@ -291,11 +291,11 @@ async function api(req, res, rota, q) {
   const bloqueio = acesso.aplicarPerfil(u, rota, M, q);
   if (bloqueio) return erro(req, res, 403, bloqueio);
   req.usuario = u;
-  if (rota === 'usuarios' && M === 'GET') return enviar(req, res, 200, { usuarios: acesso.usuarios(), acessoRede: !!config.ler().acessoRede, enderecos: acesso.enderecos(porta()), local: !!u.local });
+  if (rota === 'usuarios' && M === 'GET') return enviar(req, res, 200, { usuarios: acesso.usuarios(), parallello: config.noParallello(), acessoRede: !config.noParallello() && !!config.ler().acessoRede, enderecos: acesso.enderecos(porta()), local: !!u.local });
   if (rota === 'usuarios' && M === 'POST') {
     const c = await lerJson(req);
     if (c.excluir) { acesso.excluirUsuario(String(c.excluir)); return enviar(req, res, 200, { ok: true }); }
-    if (c.acessoRede !== undefined) { if (!u.local) throw invalido('Ligue o acesso pela rede no próprio computador do painel.'); config.salvar({ acessoRede: !!c.acessoRede }); return enviar(req, res, 200, { ok: true, reiniciar: true }); }
+    if (c.acessoRede !== undefined) { if (config.noParallello()) throw invalido('Dentro do Parallello o painel não abre pela rede: cada pessoa usa o próprio Parallello.'); if (!u.local) throw invalido('Ligue o acesso pela rede no próprio computador do painel.'); config.salvar({ acessoRede: !!c.acessoRede }); return enviar(req, res, 200, { ok: true, reiniciar: true }); }
     return enviar(req, res, 200, { ok: true, usuario: acesso.salvarUsuario(c) });
   }
   if (rota === 'estado' && M === 'GET') {
@@ -680,7 +680,8 @@ function porta() { return parseInt(process.env.PORTA || config.ler().porta || 33
 function iniciar() {
   return new Promise((ok, falha) => {
     const srv = criarServidor();
-    const host = config.ler().acessoRede ? '0.0.0.0' : '127.0.0.1';
+    // dentro do Parallello o painel é só do Parallello: nunca abre para a rede (nada de abrir pelo navegador)
+    const host = config.ler().acessoRede && !config.noParallello() ? '0.0.0.0' : '127.0.0.1';
     if (config.ler().acessoRede && !acesso.usuarios().length) console.log('Acesso pela rede ligado, mas nenhum usuário cadastrado: crie os usuários em Configurações.');
     srv.once('error', falha);
     whats.agendar(() => config.comBase(selecaoPadrao(), whatsResumo), () => config.comBase(selecaoPadrao(), whatsAlerta), (m) => { console.log(`${new Date().toLocaleString('pt-BR')} ${m}`); registrarErro(m); });

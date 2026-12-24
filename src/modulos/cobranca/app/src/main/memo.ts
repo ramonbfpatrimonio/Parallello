@@ -29,7 +29,3 @@ const CANAIS_GUARDADOS = /^(sup:(painel|desempenho|ritmo|naoAtendidos|recuperado
 export const canalGuardado = (nome: string): boolean => CANAIS_GUARDADOS.test(nome);
 export function canalGrava(nome: string): boolean { return !SO_LEITURA.test(nome) && !CANAIS_GUARDADOS.test(nome); }
 
-/** Lê a carteira em segundo plano (ao conectar e ao entrar), para a supervisão já abrir com ela em memória. */
-let aquecer: (() => Promise<unknown>) | null = null;
-export function definirAquecimento(fn: () => Promise<unknown>): void { aquecer = fn; }
-export function aquecerMemo(): void { if (aquecer) void aquecer().catch(() => undefined); }

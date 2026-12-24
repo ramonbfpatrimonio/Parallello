@@ -4,6 +4,7 @@ const estrut = {
   'Contas a Receber': cols([['Id','int',4,0],['Codigo','char',5,0],['DocPag','varchar',10,0],['TipoDoc','char',2,0],['DataEmi','date',3,0],['DataVen','date',3,0],['ValPre','numeric',9,0],['Juros_Dia','numeric',5,0],['ValorMulta','numeric',5,0],['Observacao','varchar',30,0],['NroCheq','varchar',6,0],['Empresa','char',2,0],['NroRef','varchar',8,0]]),
   'Contas Recebidas': cols([['Id','int',4,0],['Codigo','char',5,0],['DocPag','varchar',10,0],['TipoDoc','char',2,0],['DataEmi','date',3,0],['DataVen','date',3,0],['DataPag','date',3,1],['ValPre','numeric',9,0],['Juros_Dia','numeric',5,0],['ValorMulta','numeric',5,0],['Juros','numeric',5,0],['Desconto','numeric',5,0],['OutrosAcre','numeric',5,0],['TaxCob','numeric',5,0],['Observacao','varchar',30,0],['NroCheq','varchar',6,0],['NroBaixa','char',8,0],['UsuBaixa','varchar',30,0],['TipoRec','char',2,1],['ValorRet','numeric',9,0]]),
   'ContasRecebidasRetencoes': cols([['Id','int',4,0],['Codigo','char',5,0],['DocPag','varchar',10,0],['Empresa','char',2,0],['NroRef','varchar',8,0],['TipoDoc','char',2,0],['Retencao','char',2,0],['Valor','numeric',9,0]]),
+  'MovimentosFinanceiros': cols([['Id','int',4,0],['Empresa','char',2,0],['Data','date',3,0],['NroLanc','varchar',4,1],['CentCusto','varchar',5,1],['Conta','varchar',15,0],['Tipo','char',1,0],['Origem','char',1,0],['Valor','numeric',9,0],['Historico','varchar',60,1],['DocPag','varchar',10,1]]),
   'Baixas': cols([['NroBaixa','char',8,0],['TipoRec','char',2,0],['DataPag','date',3,0],['Valor','numeric',9,0],['DataBaixa','date',3,0],['Codigo','char',5,0],['DocPag','varchar',10,0],['NroLanc','varchar',4,0],['Carteira','varchar',2,0],['RowId','char',36,0]]),
 };
 const stmts = [];
@@ -36,7 +37,9 @@ const db = {
     const tx = {
       consultar: async (sql, p) => {
         stmts.push(['Q', sql.replace(/\s+/g,' ').slice(0,90), JSON.stringify(p)]);
-        if (sql.includes('COUNT(*) AS N')) return [{ N: 1, V: p.doc === 'P1' ? 1000 : 3945, Nome: 'SENDAS DISTRIBUIDORA S/A COM NOME LONGO DEMAIS' }];
+        if (sql.includes('SaldoCred')) return [{ SaldoCred: p.c === '1.01896' ? 500 : 0 }];
+        if (sql.includes('RecPend')) return [{ RecPend: p.doc === 'RA1' ? 600 : null, Qtd: p.doc === 'RA1' ? 1 : 0 }];
+        if (sql.includes('COUNT(*) AS N')) return [{ N: 1, V: p.doc === 'P1' ? 1000 : 3945, Nome: 'SENDAS DISTRIBUIDORA S/A COM NOME LONGO DEMAIS', Cod: p.doc === 'CR1' ? '01896' : '00001' }];
         if (sql.includes('[DataEncer]')) return [{ Descricao: 'BMP', DataAbert: new Date(2020,0,1), DataEncer: null, DataFecha: new Date(2026,10,30) }];
         if (sql.includes('[Numero]')) return [{ M: 2 }];
         if (sql.includes('[NroBaixa]')) return [{ M: 11775 }];
@@ -146,4 +149,53 @@ test('período aberto do ERP (DataFecha a DataAberta): nada antes nem depois', a
     await assert.rejects(baixa(dia(0), dia(2)), /data da baixa .* fora do período aberto/);            // depois da DataAberta
     assert.equal((await baixa(dia(-3), dia(1))).baixas.length, 1);                                    // nas duas pontas: aceita
   } finally { PERIODO = null; }
+});
+test('localizar: vários tipos de documento viram IN (...)', async () => {
+  let pego = null;
+  const dbL = { ...db, async consultar(sql, p) {
+    if (sql.includes('TOP 3000')) { pego = { sql, p }; return []; }
+    return db.consultar(sql, p);
+  } };
+  const erp = criarErp(dbL);
+  await erp.localizar('BASE', { de: '01/12/2026', ate: '21/12/2026', tiposDoc: ['BO', 'DP', ''] }).catch((e) => { if (!pego) throw e; });
+  assert.match(pego.sql, /\[TipoDoc\] AS NVARCHAR\(10\)\)+ IN \(@td0, @td1\)/);
+  assert.strictEqual(pego.p.td0, 'BO'); assert.strictEqual(pego.p.td1, 'DP');
+  pego = null;
+  await erp.localizar('BASE', { de: '01/12/2026', ate: '21/12/2026', tiposDoc: [] }).catch((e) => { if (!pego) throw e; });
+  assert.doesNotMatch(pego.sql, /@td0/);
+});
+
+test('recebimento anterior: linha 99 sem caixa, restante no tipo escolhido, tem que fechar', async () => {
+  const erp = criarErp(db);
+  const base = { documento: 'RA1', dataRecebimento: '06/12/2026', dataBaixa: '06/12/2026', principal: 3945, desconto: 0, multa: 0, juros: 0 };
+  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [base]), /recebimento anterior de R\$ 600,00.*informe o restante/);
+  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ ...base, recAnterior: 600, restante: 3000 }]), /não fecha com os recebimentos/);
+  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ ...base, principal: 2000, recAnterior: 600, restante: 1400 }]), /baixe o título inteiro/);
+  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ ...base, documento: 'Z9', recAnterior: 600, restante: 3345 }]), /não está mais pendente/);
+  stmts.length = 0;
+  const r = await erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ ...base, recAnterior: 600, restante: 3345 }]);
+  assert.equal(r.baixas[0].total, 3945); assert.equal(r.baixas[0].recAnterior, 600);
+  const x = stmts.filter((s) => s[0] === 'X');
+  const mov = x.filter((s) => s[1].startsWith('INSERT INTO [Tandar].dbo.[Movimento]'));
+  assert.equal(mov.length, 1); assert.equal(JSON.parse(mov[0][2]).v, 3345);
+  const bxs = x.filter((s) => s[1].startsWith('INSERT INTO [Tandar].dbo.[Baixas]')).map((s) => JSON.parse(s[2]));
+  assert.deepEqual(bxs.map((b) => [b.tr, b.v, b.nl, b.nb]), [['12', 3345, '0003', '00011776'], ['99', 600, '', '00011776']]);
+  assert.match(r.mensagem, /Rec\. Anterior/);
+});
+
+test('crédito do cliente (adiantamento): parte do crédito, linha 06 sem caixa e C nos MovimentosFinanceiros', async () => {
+  const erp = criarErp(db);
+  const base = { documento: 'CR1', dataRecebimento: '06/12/2026', dataBaixa: '06/12/2026', principal: 3945, desconto: 0, multa: 0, juros: 0 };
+  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ ...base, credito: 600, restante: 3345 }]), /maior que o crédito disponível/);
+  await assert.rejects(erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ ...base, credito: 300 }]), /informe o restante/);
+  stmts.length = 0;
+  const r = await erp.baixar({ banco: 'Tandar', tipoRecebimento: '12', usuario: 'T' }, [{ ...base, credito: 300, restante: 3645 }]);
+  assert.equal(r.baixas[0].credito, 300);
+  const x = stmts.filter((s) => s[0] === 'X');
+  assert.equal(JSON.parse(x.find((s) => s[1].startsWith('INSERT INTO [Tandar].dbo.[Movimento]'))[2]).v, 3645);
+  const bxs = x.filter((s) => s[1].startsWith('INSERT INTO [Tandar].dbo.[Baixas]')).map((s) => JSON.parse(s[2]));
+  assert.deepEqual(bxs.map((b) => [b.tr, b.v, b.nl]), [['12', 3645, '0003'], ['06', 300, '']]);
+  const mf = x.find((s) => s[1].startsWith('INSERT INTO [Tandar].dbo.[MovimentosFinanceiros]'));
+  assert.ok(mf[1].includes("'C'") && mf[1].includes("'R'"));
+  const pm = JSON.parse(mf[2]); delete pm.md; assert.deepEqual(pm, { doc: 'CR1', mc: '1.01896', mv: 300, mh: 'Valor cfe. doc. CR1' });
 });

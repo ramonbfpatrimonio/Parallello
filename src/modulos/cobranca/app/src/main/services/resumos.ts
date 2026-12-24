@@ -16,7 +16,7 @@ import { lerConfiguracao, metaLigacoes, temposSupervisao } from './configuracoes
 import { codigosPorTipo } from './cadastros';
 import { sqlDocsAbertos } from '../erp';
 import { kpisCarteiraPorBase } from './painel';
-import { tamanhoDaListaDoDia, concluirTarefasAutomatico, criarTarefasManuais, devolverTarefasDeExcluidos, mapaTarefasPendentes } from './tarefas';
+import { tamanhoDaListaDoDia, concluirTarefasAutomatico, concluirTarefasDeTempoEmTempo, criarTarefasManuais, devolverTarefasDeExcluidos, mapaTarefasPendentes } from './tarefas';
 import { exigirSessao, exigirSupervisor, maquinaAtual, operadoresDistribuicao, sessaoAtual } from './usuarios';
 
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -271,7 +271,7 @@ export async function direcionarNaoAtendidos(itens: { codigo: string; tentativas
 /** Painel da supervisão: KPIs da carteira, tarefas e tabela de operadores. */
 export async function painelSupervisao(): Promise<PainelSupervisao> {
   exigirSupervisor();
-  await concluirTarefasAutomatico();
+  await concluirTarefasDeTempoEmTempo();
   await devolverTarefasDeExcluidos();   // usuário excluído não fica na tela da equipe com tarefas presas
   const meta = await metaLigacoes();
   const [carteira, tar, ops, ligs, online] = await Promise.all([

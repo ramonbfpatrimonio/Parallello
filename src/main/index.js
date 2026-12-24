@@ -46,8 +46,8 @@ let avisouInatividade = false;
 function novaJanelaEstado(win) {
   return {
     win,
-    abas: new Map(), // id -> WebContentsView
-    ordem: [], // ids na ordem em que foram abertos
+    abas: new Map(), // id da aba -> WebContentsView ("cobranca", e "cobranca~2", "cobranca~3"... nas outras abas do mesmo sistema)
+    ordem: [], // ids das abas na ordem em que foram abertas
     atual: null, // id do sistema em primeiro plano; null = tela inicial
     cobrindo: false, // a barra mostra uma janela por cima (login, aviso, senha master)
     carregando: new Set(), // sistemas abrindo: a barra mostra o preloader até terminar
@@ -65,15 +65,25 @@ function janelaEmUso() {
   const foco = BrowserWindow.getFocusedWindow();
   return todas().find((J) => J.win === foco) ?? todas().at(-1) ?? null;
 }
+// Várias abas do mesmo sistema: a primeira tem o id do sistema ("cobranca"); as outras, "cobranca~2", "cobranca~3"...
+const moduloDaAba = (aba) => String(aba ?? '').split('~')[0];
+const abasDoModulo = (J, id) => [...J.abas.keys()].filter((aba) => moduloDaAba(aba) === id);
 /** Janela "do sistema": a que tem o foco e o sistema aberto; senão qualquer uma que tenha. */
 function janelaDoModulo(id) {
   const J = janelaEmUso();
-  if (J?.abas.has(id)) return J;
-  return todas().find((x) => x.abas.has(id)) ?? J;
+  if (J && abasDoModulo(J, id).length) return J;
+  return todas().find((x) => abasDoModulo(x, id).length) ?? J;
 }
-const moduloAbertoEmOutra = (id, exceto) => todas().some((J) => J !== exceto && J.abas.has(id));
+/** A tela do sistema na janela: a aba dele que está na frente; senão a primeira. */
+function telaDoModulo(J, id) {
+  if (!J) return null;
+  const aba = moduloDaAba(J.atual) === id ? J.atual : abasDoModulo(J, id)[0];
+  return aba ? J.abas.get(aba) ?? null : null;
+}
+/** O sistema continua aberto em alguma outra aba (desta ou de outra janela)? */
+const moduloAbertoEmOutra = (id, J, aba) => todas().some((x) => abasDoModulo(x, id).some((a) => x !== J || a !== aba));
 
-const infoAba = (id) => CATALOGO.find((x) => x.id === id);
+const infoAba = (aba) => CATALOGO.find((x) => x.id === moduloDaAba(aba));
 
 // ---------------- estado para a tela do Parallello ----------------
 function estado(J) {
@@ -147,11 +157,13 @@ function iniciarModulo(id) {
       versao: app.getVersion(),
       // com várias janelas: a que está em uso (diálogos) e a tela do sistema nela (PDF, impressão)
       janela: () => janelaDoModulo(id)?.win ?? null,
-      webContents: () => janelaDoModulo(id)?.abas.get(id)?.webContents ?? null,
+      webContents: () => telaDoModulo(janelaDoModulo(id), id)?.webContents ?? null,
       enviar: (canal, ...args) => {
         for (const J of todas()) {
-          const wc = J.abas.get(id)?.webContents;
-          if (wc && !wc.isDestroyed()) wc.send(canal, ...args);
+          for (const aba of abasDoModulo(J, id)) {
+            const wc = J.abas.get(aba)?.webContents;
+            if (wc && !wc.isDestroyed()) wc.send(canal, ...args);
+          }
         }
       },
       atualizacao,
@@ -289,7 +301,7 @@ function definirTema(novo) {
   tema = novo === 'escuro' ? 'escuro' : 'claro';
   for (const J of todas()) {
     J.win.setBackgroundColor(tema === 'escuro' ? '#0f161d' : '#e9edf0');
-    for (const [id, view] of J.abas) void aplicarTemaNaTela(id, view);
+    for (const [aba, view] of J.abas) void aplicarTemaNaTela(moduloDaAba(aba), view);
   }
   return tema;
 }
@@ -314,7 +326,7 @@ function acompanharCarga(J, id, view) {
 }
 
 // ---------------- telas (abas) ----------------
-function criarAba(J, info) {
+function criarAba(J, info, aba = info.id, endereco = '') {
   const dono = info.modulo ?? info.id;
   const view = new WebContentsView({
     webPreferences: {
@@ -334,9 +346,11 @@ function criarAba(J, info) {
     if (CSS_FIXO[info.id]) void wc.insertCSS(CSS_FIXO[info.id]).catch(() => {});
     void aplicarTemaNaTela(info.id, view);
   });
-  acompanharCarga(J, info.id, view);
+  acompanharCarga(J, aba, view);
   wc.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) void shell.openExternal(url);
+    // sistema com servidor próprio: "nova janela", manual... abrem em outra aba do Parallello, nunca no navegador
+    if (origemServidor && url.startsWith(origemServidor)) setImmediate(() => abrirOutraAba(J, dono, url));
+    else if (/^https?:/.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   // a tela de um sistema nunca navega para fora dela mesma
@@ -370,7 +384,10 @@ function criarAba(J, info) {
       .then(() => servidor())
       .then((url) => {
         origemServidor = url;
-        if (!wc.isDestroyed()) void wc.loadURL(url);
+        // cada aba com sessão própria quando o sistema pede (Cobrança: "#outro-usuario"); sem isso,
+        // abrir uma aba nova encerrava o login das outras abas do mesmo sistema
+        const sufixo = ativos.get(dono)?.instancia?.sufixoAba ?? '';
+        if (!wc.isDestroyed()) void wc.loadURL(endereco && endereco.startsWith(url) ? endereco : url + sufixo);
       })
       .catch((erro) => {
         if (wc.isDestroyed()) return;
@@ -404,16 +421,32 @@ function mostrar(J, id) {
   avisarMudanca(J);
 }
 
-function abrirAba(J, info) {
-  if (!J.abas.has(info.id)) {
-    J.abas.set(info.id, criarAba(J, info));
-    J.ordem.push(info.id);
+function abrirAba(J, info, { nova = false, endereco = '' } = {}) {
+  const existentes = abasDoModulo(J, info.id);
+  // já aberto e sem pedir outra aba: só mostra (a que está na frente, ou a primeira)
+  if (existentes.length && !nova) {
+    mostrar(J, existentes.includes(J.atual) ? J.atual : existentes[0]);
+    return;
   }
-  mostrar(J, info.id);
+  let aba = info.id;
+  for (let n = 2; J.abas.has(aba); n++) aba = `${info.id}~${n}`;
+  J.abas.set(aba, criarAba(J, info, aba, endereco));
+  // a aba nova fica logo depois das outras do mesmo sistema
+  const ultima = existentes.length ? J.ordem.lastIndexOf(existentes.at(-1)) : -1;
+  if (ultima >= 0) J.ordem.splice(ultima + 1, 0, aba);
+  else J.ordem.push(aba);
+  mostrar(J, aba);
+}
+
+/** Outra aba de um sistema já aberto (ex.: "Nova janela" da Cobrança, abrir o manual). */
+function abrirOutraAba(J, id, endereco = '') {
+  if (!J || J.win.isDestroyed()) return;
+  const r = abrir(J, id, { nova: true, endereco });
+  if (r && !r.ok) console.warn('[parallello] outra aba de', id, ':', r.mensagem ?? r.motivo);
 }
 
 /** Abre um sistema. Sem login ou sem o módulo liberado, devolve o motivo (a tela mostra a mensagem). */
-function abrir(J, id) {
+function abrir(J, id, opcoes = {}) {
   const m = CATALOGO.find((x) => x.id === id);
   if (!m) throw new Error('Sistema desconhecido: ' + id);
   if (!sessao.logado()) return { ok: false, motivo: 'login' };
@@ -429,7 +462,7 @@ function abrir(J, id) {
     avisarMudanca(J);
     return { ok: false, motivo: 'erro', mensagem: reg.erro };
   }
-  abrirAba(J, m);
+  abrirAba(J, m, opcoes);
   return { ok: true };
 }
 
@@ -445,10 +478,10 @@ function fechar(J, id, { janelaFechando = false } = {}) {
   ultimaPosicao.delete(view.webContents.id);
   if (!J.win.isDestroyed()) J.win.contentView.removeChildView(view);
   if (!view.webContents.isDestroyed()) view.webContents.close();
-  // o sistema só "fecha" (limpa o que guarda da tela) quando não está aberto em outra janela
-  if (!moduloAbertoEmOutra(id, J)) {
+  // o sistema só "fecha" (limpa o que guarda da tela) quando não está aberto em outra aba ou janela
+  if (!moduloAbertoEmOutra(moduloDaAba(id), J, id)) {
     try {
-      ativos.get(id)?.instancia?.aoFecharAba?.();
+      ativos.get(moduloDaAba(id))?.instancia?.aoFecharAba?.();
     } catch (_) {
       /* ignora */
     }
@@ -622,7 +655,7 @@ const canal = (nome, fn) => ipcMain.handle('parallello:' + nome, daJanela((_J, .
 const canalJanela = (nome, fn) => ipcMain.handle('parallello:' + nome, daJanela(fn));
 
 canalJanela('estado', (J) => estado(J));
-canalJanela('abrir', (J, id) => abrir(J, id));
+canalJanela('abrir', (J, id, opcoes) => abrir(J, id, { nova: !!opcoes?.nova }));
 canalJanela('mostrar', (J, id) => mostrar(J, id));
 canalJanela('fechar', (J, id) => fechar(J, id));
 canalJanela('cobrir', (J, sim) => {

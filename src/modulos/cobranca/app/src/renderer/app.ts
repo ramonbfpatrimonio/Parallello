@@ -94,7 +94,8 @@ export async function iniciar(): Promise<void> {
     if (e.sessao) return entrar(e.sessao);
     // janela nova: sugere o usuário que a abriu ("Mesmo usuário") ou nenhum ("Outro usuário")
     if (irParaJanelaLogin()) return;
-    return telaLogin(janelaPropria() ? usuarioSugeridoJanela() : (e.usuarioSugerido || usuarioLembrado()));
+    // (aba do Parallello: cada aba tem sessão própria e sugere o último usuário deste computador)
+    return telaLogin(janelaPropria() ? (usuarioSugeridoJanela() || e.usuarioSugerido || usuarioLembrado()) : (e.usuarioSugerido || usuarioLembrado()));
   } catch (err) {
     erro(err);
   }

@@ -15,7 +15,7 @@ import {
   isoData, juntarObs, operadorElegivel, RegrasDist,
 } from '../core/regras';
 import { gravarValorSistema, lerConfiguracao, lerValorSistema, metaLigacoes } from './configuracoes';
-import { lerHistLocal } from './painel';
+import { codigosEmAberto, lerHistLocal } from './painel';
 import { agendamentosDoDia } from '../core/agenda';
 import {
   capacidadeDoDia, CHAVE_REGRA, configDaEquipe, escolherPadrao, EXPLICA_PADRAO, ROTULO_PADRAO, travaDaTarefa,
@@ -268,14 +268,25 @@ export async function clienteNaTarefaDe(codCliente: string, operador: string): P
 }
 
 /** Conclui sozinho: cliente quitado ou cobrança registrada pelo operador da tarefa depois da criação dela. */
+// A supervisão chama a conclusão automática a cada atualização; ela lê títulos e histórico, então roda no máximo 1 vez por minuto.
+let ultimaConclusaoAuto = 0;
+let concluindo: Promise<number> | null = null;
+export async function concluirTarefasDeTempoEmTempo(ms = 60000): Promise<void> {
+  if (concluindo) { await concluindo.catch(() => 0); return; }
+  if (Date.now() - ultimaConclusaoAuto < ms) return;
+  ultimaConclusaoAuto = Date.now();
+  concluindo = concluirTarefasAutomatico().finally(() => { concluindo = null; });
+  await concluindo.catch(() => 0);
+}
+
 export async function concluirTarefasAutomatico(): Promise<number> {
   const pend = await consultar<{ Id: number; CodCliente: string; CriadaEm: Date; Operador: string }>(
     "SELECT Id, CodCliente, CriadaEm, Operador FROM dbo.Cob_Tarefas WHERE Status='PENDENTE'");
   if (!pend.length) return 0;
   let abertos: Set<string> | null = null;
   try {
-    const r = await consultar<{ Codigo: string }>(`SELECT DISTINCT V.[Codigo] FROM ${await sqlReceber()} AS V`);
-    abertos = new Set(r.map((x) => codPadrao(x.Codigo)));
+    // mesma leitura de títulos do painel (fica em memória por alguns segundos)
+    abertos = await codigosEmAberto();
   } catch { abertos = null; }
   const cfg = await lerConfiguracao('DISTRIBUICAO');
   const concl = String(cfg['Concluir tarefa ao registrar cobrança'] ?? 'SIM').toUpperCase() !== 'NÃO';

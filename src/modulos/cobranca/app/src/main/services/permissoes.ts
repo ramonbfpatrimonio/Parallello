@@ -21,7 +21,7 @@ export async function senhaDoSupervisorOk(senha: string): Promise<boolean> {
   const r = await consultar<{ SenhaHash: string | null }>('SELECT SenhaHash FROM dbo.Cob_Usuarios WHERE UPPER(LTRIM(RTRIM(Nome))) = @n', { n: USUARIO_PADRAO });
   const h = r[0]?.SenhaHash ?? null;
   const s = String(senha ?? '');
-  return conferirHash(s, h) || (s.toLowerCase() === 'pa' && conferirHash('pa', h));
+  return (await conferirHash(s, h)) || (s.toLowerCase() === 'pa' && await conferirHash('pa', h));
 }
 
 /** A função já está liberada para quem está logado? */

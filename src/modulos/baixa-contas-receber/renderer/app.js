@@ -58,6 +58,48 @@ function modal(titulo, largura = '640px') {
   const fechar = () => fundo.remove();
   return { corpo, rodape, fechar };
 }
+/** Menu de contexto (botão direito) dos títulos. */
+function menuContexto(ev, itens) {
+  ev.preventDefault();
+  document.querySelector('.menu-ctx')?.remove();
+  const m = el('div', { class: 'menu-ctx' }, ...itens.map(([txt, fn]) => el('div', { class: 'menu-ctx-item', onclick: () => { m.remove(); fn(); } }, txt)));
+  document.body.append(m);
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = `${Math.min(ev.clientX, innerWidth - w - 4)}px`; m.style.top = `${Math.min(ev.clientY, innerHeight - h - 4)}px`;
+  const fora = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', fora, true); } };
+  setTimeout(() => document.addEventListener('mousedown', fora, true), 0);
+}
+const temMenu = (t) => t.recAnterior > 0 || t.credito > 0;
+const menuTitulo = (ev, t) => menuContexto(ev, [
+  ...(t.recAnterior > 0 ? [['Exibir recebimentos', () => exibirRecebimentos(t)]] : []),
+  ...(t.credito > 0 ? [['Exibir créditos do cliente', () => exibirCreditos(t)]] : [])]);
+/** Movimentos do crédito (adiantamentos) do cliente, com o saldo. */
+async function exibirCreditos(t) {
+  const r = await comEspera(() => bx.api('creditos', { banco: bancoAtual(), codigo: t.codigo }), 'Lendo os créditos...');
+  if (!r) return;
+  const m = modal(`Créditos do cliente · ${t.codigo} · ${t.nome}`, '760px');
+  m.corpo.append(r.lista.length ? el('div', { class: 'grade grade-rec' }, el('table', null,
+    el('thead', null, el('tr', null, el('th', null, 'Data'), el('th', null, 'D/C'), el('th', null, 'Origem'), el('th', { class: 'n' }, 'Valor'), el('th', null, 'Histórico'), el('th', null, 'Documento'))),
+    el('tbody', null, ...r.lista.map((x) => el('tr', null, el('td', null, x.data), el('td', null, x.tipo),
+      el('td', null, x.origem === 'C' ? 'Adiantamento' : x.origem === 'R' ? 'Recebimento' : x.origem), el('td', { class: 'n' }, fmt(x.valor)), el('td', null, x.historico), el('td', null, x.documento))),
+    el('tr', { class: 'rec-total' }, el('td', { colspan: 3 }, `Crédito disponível (conta ${r.conta})`), el('td', { class: 'n' }, fmt(r.saldo)), el('td', { colspan: 2 }, '')))))
+    : el('p', { class: 'cinza' }, 'Nenhum movimento de crédito para este cliente.'));
+  m.rodape.append(el('button', { class: 'btn btn-primario', onclick: () => m.fechar() }, 'Fechar'));
+}
+/** Recebimentos lançados no ERP para o título e ainda não baixados. */
+async function exibirRecebimentos(t) {
+  const l = await comEspera(() => bx.api('recebimentos', { banco: bancoAtual(), codigo: t.codigo, documento: t.documento }), 'Lendo os recebimentos...');
+  if (!l) return;
+  const m = modal(`Recebimentos · ${t.documento} · ${t.nome}`, '600px');
+  const tot = r2(l.reduce((a, x) => a + x.valor, 0));
+  m.corpo.append(l.length ? el('div', { class: 'grade grade-rec' }, el('table', null,
+    el('thead', null, el('tr', null, el('th', null, 'Nº'), el('th', null, 'Pagamento'), el('th', null, 'Recebimento'), el('th', null, 'Tipo'), el('th', { class: 'n' }, 'Valor'))),
+    el('tbody', null, ...l.map((x, i) => el('tr', null, el('td', null, i + 1), el('td', null, x.pagamento), el('td', null, x.recebimento),
+      el('td', null, x.nomeTipo ? `${x.tipo}-${x.nomeTipo}` : x.tipo), el('td', { class: 'n' }, fmt(x.valor)))),
+    el('tr', { class: 'rec-total' }, el('td', { colspan: 4 }, 'Total'), el('td', { class: 'n' }, fmt(tot))))))
+    : el('p', { class: 'cinza' }, 'Nenhum recebimento lançado para este título (pendente de baixa).'));
+  m.rodape.append(el('button', { class: 'btn btn-primario', onclick: () => m.fechar() }, 'Fechar'));
+}
 function confirmar(texto, botao = 'Confirmar') {
   return new Promise((ok) => {
     const m = modal('Confirmar', '560px');
@@ -93,10 +135,61 @@ function desenharPeriodo() {
   $('#periodoErp').hidden = true; $('#avisoBaixa').hidden = true;
   $('#dataRec').classList.remove('falta'); $('#dataBaixa').classList.remove('falta');
 }
+/**
+ * Seleção múltipla: botão que abre uma lista com caixas de marcar.
+ * Nada marcado = <Todos>. Lembra a escolha neste computador (chave).
+ */
+function multiSelecao(alvo, { chave, vazio = '<Todos>', aoMudar }) {
+  const caixa = $(alvo); let opcoes = [], marcados = new Set(), aberta = false;
+  try { marcados = new Set(JSON.parse(localStorage.getItem(chave) || '[]')); } catch { /* sem armazenamento */ }
+  const botao = el('button', { type: 'button', onclick: (ev) => { ev.stopPropagation(); aberta ? fechar() : abrir(); } });
+  const lista = el('div', { class: 'lista', hidden: true, onclick: (ev) => ev.stopPropagation() });
+  caixa.replaceChildren(botao, lista);
+  const gravar = () => { try { localStorage.setItem(chave, JSON.stringify([...marcados])); } catch { /* */ } };
+  function texto() {
+    const sel = opcoes.filter((o) => marcados.has(o.valor));
+    botao.classList.toggle('ativo', sel.length > 0);
+    botao.textContent = !sel.length ? vazio : sel.length === 1 ? sel[0].nome : `${sel.length} selecionados: ${sel.map((o) => o.curto || o.valor).join(', ')}`;
+    botao.title = sel.length ? sel.map((o) => o.nome).join('\n') : vazio;
+  }
+  function desenharLista() {
+    lista.replaceChildren(
+      el('div', { class: 'acoes' }, el('button', { type: 'button', onclick: () => { marcados = new Set(opcoes.map((o) => o.valor)); mudou(); } }, 'Marcar todos'),
+        el('button', { type: 'button', onclick: () => { marcados.clear(); mudou(); } }, 'Limpar (todos)')),
+      ...opcoes.map((o) => el('label', null, el('input', { type: 'checkbox', checked: marcados.has(o.valor), onchange: (ev) => { if (ev.target.checked) marcados.add(o.valor); else marcados.delete(o.valor); mudou(false); } }), o.nome)));
+  }
+  function mudou(redesenhar = true) { gravar(); texto(); if (redesenhar) desenharLista(); if (aoMudar) aoMudar(); }
+  function abrir() { document.dispatchEvent(new Event('fechar-multi')); desenharLista(); lista.hidden = false; aberta = true; }
+  function fechar() { lista.hidden = true; aberta = false; }
+  document.addEventListener('click', fechar);
+  document.addEventListener('fechar-multi', fechar);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
+  return {
+    definirOpcoes(l) { opcoes = l; marcados = new Set([...marcados].filter((v) => opcoes.some((o) => o.valor === v))); gravar(); texto(); if (aberta) desenharLista(); },
+    valores: () => opcoes.filter((o) => marcados.has(o.valor)).map((o) => o.valor),
+    definir(v) { marcados = new Set(v); gravar(); texto(); },
+  };
+}
+const multiTipoDoc = multiSelecao('#tipoDoc', { chave: 'bcr.tiposDoc' });
+/** situação da carga: A = acertada, L = liberada, '' = sem status (carga em aberto / sem carga) */
+const multiCarga = multiSelecao('#filtroCarga', { chave: 'bcr.filtroCarga', vazio: '<Todas>', aoMudar: () => void aoMudarFiltroCarga() });
+multiCarga.definirOpcoes([{ valor: 'L', nome: 'L - Liberada', curto: 'Liberada' }, { valor: 'A', nome: 'A - Acertada', curto: 'Acertada' }, { valor: 'SEM', nome: 'Sem status (em branco)', curto: 'Sem status' }]);
+const filtroCargaAtivo = () => multiCarga.valores().length > 0;
+function passaFiltroCarga(t) {
+  const v = multiCarga.valores(); if (!v.length) return true;
+  const s = String(t.situacaoCarga || '').trim().toUpperCase();
+  return v.includes(s || 'SEM');
+}
+async function buscarCargasSeFaltar() {
+  if (estado.comCarga || !estado.localizados.length) return;
+  const r = await comEspera(() => bx.api('cargas', { banco: bancoAtual(), titulos: estado.localizados.map((t) => ({ documento: t.documento, codigo: t.codigo })) }), 'Buscando as cargas...');
+  if (r) { for (const t of estado.localizados) { const c = r[t.documento]; t.carga = c ? c.carga : ''; t.situacaoCarga = c ? c.situacao : ''; } estado.comCarga = true; }
+}
+async function aoMudarFiltroCarga() { if (filtroCargaAtivo()) await buscarCargasSeFaltar(); desenharLocalizados(); }
+
 function desenharTiposDoc() {
-  const s = $('#tipoDoc'), v = s.value;
-  s.replaceChildren(el('option', { value: '' }, '<Todos>'), ...estado.tiposDoc.map((t) => el('option', { value: t.codigo }, [t.codigo, t.nome || t.sigla || '(sem descrição)'].join(' - ') + (t.sigla && t.sigla !== t.nome ? ` (${t.sigla})` : ''))));
-  s.value = estado.tiposDoc.some((t) => t.codigo === v) ? v : '';
+  multiTipoDoc.definirOpcoes(estado.tiposDoc.map((t) => ({ valor: t.codigo, curto: t.sigla || t.codigo,
+    nome: [t.codigo, t.nome || t.sigla || '(sem descrição)'].join(' - ') + (t.sigla && t.sigla !== t.nome ? ` (${t.sigla})` : '') })));
 }
 const nomeRet = (t) => `${t.codigo} - ${t.nome}`;
 function opcoesRet(sel, valor) {
@@ -124,30 +217,70 @@ const dataBaixa = () => ($('#baixaIgual').checked ? dataRec() : isoParaBr($('#da
 // ---------- localizar ----------
 async function localizar() {
   if (!bancoAtual()) { toast('Nenhuma empresa: cadastre a conexão no Parallello (Ctrl+Shift+B na tela inicial).', 'erro'); return; }
-  const filtros = { de: isoParaBr($('#venceDe').value), ate: isoParaBr($('#venceAte').value), tipoDoc: $('#tipoDoc').value, busca: $('#busca').value.trim() };
+  const filtros = { de: isoParaBr($('#venceDe').value), ate: isoParaBr($('#venceAte').value), tiposDoc: multiTipoDoc.valores(), busca: $('#busca').value.trim(), verCarga: verCarga() || filtroCargaAtivo() };
   const r = await comEspera(() => bx.api('localizar', { banco: bancoAtual(), filtros }), 'Localizando os títulos...');
   if (!r) return;
-  estado.localizados = r;
+  estado.localizados = r; estado.comCarga = filtros.verCarga;
   desenharLocalizados();
   if (r.length >= 3000) toast('Vieram os 3.000 primeiros títulos. Diminua o período para ver todos.', 'erro');
 }
 
-const COLS = ['Código', 'Nome', 'Tipo', 'Documento', 'Emissão', 'Vencimento', 'Valor', 'Desconto', 'Multa', 'Juros', 'Total', 'Saldo', 'Observação'];
-const COLS_BAIXA = ['Código', 'Nome', 'Tipo', 'Documento', 'Emissão', 'Vencimento', 'Valor baixado', 'Desconto', 'Multa', 'Juros', 'Retenção', 'Total recebido', 'Saldo', 'Observação'];
+const COLS_TODAS = ['Código', 'Nome', 'Tipo', 'Documento', 'Carga', 'Sit. carga', 'Emissão', 'Vencimento', 'Valor', 'Desconto', 'Multa', 'Juros', 'Total', 'Saldo', 'Observação'];
+const COLS_BAIXA = ['Código', 'Nome', 'Tipo', 'Documento', 'Emissão', 'Vencimento', 'Valor baixado', 'Desconto', 'Multa', 'Juros', 'Retenção', 'Rec. anterior', 'Crédito', 'Total recebido', 'Saldo', 'Observação'];
+/** Situação da carga do pedido do título: A = acertada, L = liberada (ainda não acertada). */
+function situacaoCarga(s) {
+  const nomes = { A: 'Acertada', L: 'Liberada' };
+  return el('td', { class: s === 'A' ? 'cg-a' : s === 'L' ? 'cg-l' : '', title: nomes[s] ? `Carga ${nomes[s].toLowerCase()}` : (s ? `Situação ${s}` : 'Sem carga') }, s ? `${s} - ${nomes[s] || s}` : '');
+}
+const verCarga = () => $('#verCarga').checked;
+const mostraCarga = () => verCarga() || filtroCargaAtivo();
+// ordenação da grade de cima: clique no cabeçalho (de novo inverte)
+const ordemLoc = { col: '', asc: true };
+const dataNum = (br) => { const d = brParaDate(br); return d ? d.getTime() : 0; };
+function valorOrdem(col, t, e) {
+  switch (col) {
+    case 'Código': return Number(t.codigo) || 0;
+    case 'Nome': return t.nome || '';
+    case 'Tipo': return t.tipo || '';
+    case 'Documento': return t.documento || '';
+    case 'Carga': return t.carga || '';
+    case 'Sit. carga': return t.situacaoCarga || '';
+    case 'Emissão': return dataNum(t.emissao);
+    case 'Vencimento': return dataNum(t.vencimento);
+    case 'Valor': case 'Saldo': return t.valor;
+    case 'Multa': return e.multa;
+    case 'Juros': return e.juros;
+    case 'Total': return t.valor + e.multa + e.juros;
+    case 'Observação': return t.observacao || '';
+    default: return 0;
+  }
+}
+function ordenarPor(col) {
+  if (ordemLoc.col === col) ordemLoc.asc = !ordemLoc.asc; else { ordemLoc.col = col; ordemLoc.asc = true; }
+  desenharLocalizados();
+}
 function desenharLocalizados() {
-  const lista = estado.localizados.filter((t) => !estado.naBaixa.has(t.documento));
+  const COLS = mostraCarga() ? COLS_TODAS : COLS_TODAS.filter((c) => c !== 'Carga' && c !== 'Sit. carga');
+  if (ordemLoc.col && !COLS.includes(ordemLoc.col)) ordemLoc.col = '';
+  let lista = estado.localizados.filter((t) => !estado.naBaixa.has(t.documento) && passaFiltroCarga(t));
   const dr = dataRec();
+  if (ordemLoc.col && ordemLoc.col !== 'Desconto') {
+    const k = lista.map((t) => ({ t, v: valorOrdem(ordemLoc.col, t, encargos(t, dr, false)) }));
+    k.sort((a, b) => { const r = typeof a.v === 'number' ? a.v - b.v : String(a.v).localeCompare(String(b.v), 'pt-BR', { numeric: true }); return ordemLoc.asc ? r : -r; });
+    lista = k.map((x) => x.t);
+  }
   const corpo = lista.map((t) => {
     const e = encargos(t, dr, false);   // em cima: sem abatimento
-    return el('tr', { class: 'clicavel', title: 'Clique para passar para a grade de baixa', onclick: () => passar([t]) },
-      el('td', { class: 'cod' }, t.codigo), el('td', { class: 'nome' }, t.nome), el('td', null, t.tipo), el('td', null, t.documento), el('td', null, t.emissao),
+    return el('tr', { class: 'clicavel', title: temMenu(t) ? 'Clique para passar para a grade de baixa · botão direito: recebimentos / créditos' : 'Clique para passar para a grade de baixa', onclick: () => passar([t]), oncontextmenu: temMenu(t) ? (ev) => menuTitulo(ev, t) : null },
+      el('td', { class: 'cod' }, t.codigo), el('td', { class: 'nome' }, t.nome), el('td', null, t.tipo), el('td', null, t.documento), ...(mostraCarga() ? [el('td', null, t.carga || ''), situacaoCarga(t.situacaoCarga)] : []), el('td', null, t.emissao),
       el('td', { class: e.dias > 0 ? 'atraso' : '' }, t.vencimento), el('td', { class: 'n' }, fmt(t.valor)), el('td', { class: 'n' }, fmt(0)),
       el('td', { class: 'n' }, fmt(e.multa)), el('td', { class: 'n' }, fmt(e.juros)), el('td', { class: 'n' }, fmt(t.valor + e.multa + e.juros)),
-      el('td', { class: 'n' }, fmt(t.valor)), el('td', null, t.observacao));
+      el('td', { class: 'n' }, fmt(t.valor)), el('td', null, t.recAnterior > 0 ? el('span', { class: 'tag-rec', title: 'Recebimento lançado no ERP e ainda não baixado' }, `Rec. anterior ${fmt(t.recAnterior)}`) : '',
+        t.credito > 0 ? el('span', { class: 'tag-cred', title: 'Crédito do cliente (adiantamento) ainda não usado' }, `Crédito ${fmt(t.credito)}`) : '', t.observacao));
   });
-  $('#gradeLocalizados').replaceChildren(el('table', null, el('thead', null, el('tr', null, ...COLS.map((c) => el('th', null, c)))),
+  $('#gradeLocalizados').replaceChildren(el('table', null, el('thead', null, el('tr', null, ...COLS.map((c) => el('th', { class: 'ordena', title: 'Clique para ordenar (de novo inverte)', onclick: () => ordenarPor(c) }, c + (ordemLoc.col === c ? (ordemLoc.asc ? ' ▲' : ' ▼') : ''))))),
     el('tbody', null, corpo.length ? corpo : el('tr', null, el('td', { colspan: COLS.length, class: 'vazio' },
-      estado.localizados.length ? 'Todos os títulos localizados estão na grade de baixa.' : 'Escolha os filtros e clique em Localizar.')))));
+      estado.localizados.length ? (filtroCargaAtivo() ? 'Nenhum título com a carga nessa situação.' : 'Todos os títulos localizados estão na grade de baixa.') : 'Escolha os filtros e clique em Localizar.')))));
   $('#totLocalizados').textContent = fmt(lista.reduce((a, t) => a + t.valor, 0));
   $('#qtdLocalizados').textContent = lista.length;
 }
@@ -155,11 +288,89 @@ function desenharLocalizados() {
 // ---------- grade de baixa ----------
 function novoItem(t) {
   const e = encargos(t, dataRec());
-  return { t, principal: t.valor, desconto: 0, multa: e.multa, juros: e.juros, retencoes: [], cheque: '', observacao: '', marcado: false, encargosManuais: false };
+  return { t, principal: t.valor, desconto: 0, multa: e.multa, juros: e.juros, retencoes: [], cheque: '', observacao: '', marcado: false, encargosManuais: false,
+    recAnterior: r2(Number(t.recAnterior) || 0), credito: 0, restante: null };
 }
 /** retenção = valor que o cliente não paga e retém (ISS, IR...): sai do total recebido */
 const retItem = (x) => r2(x.retencoes.reduce((a, r) => a + r.valor, 0));
 const totalItem = (x) => r2(x.principal - x.desconto + x.multa + x.juros - retItem(x));
+
+/** Recebimento anterior (lançado no ERP e ainda não baixado): o título só baixa inteiro e com o restante informado
+ *  fechando o total — anterior + restante = total recebido, como na Baixa de Documento do ERP (99 - Rec. Anterior). */
+/** crédito do cliente (adiantamento) que este título ainda pode usar: o saldo menos o que outros títulos do mesmo cliente já usam */
+const creditoDisp = (x) => r2((Number(x.t.credito) || 0) - [...estado.naBaixa.values()].filter((y) => y !== x && y.t.codigo === x.t.codigo).reduce((a, y) => a + (y.credito || 0), 0));
+const precisaRestante = (x) => x.recAnterior > 0 || x.credito > 0;
+const recOk = (x) => !precisaRestante(x) || (x.restante !== null && (!x.recAnterior || x.principal >= x.t.valor - 0.005)
+  && x.credito <= creditoDisp(x) + 0.005 && Math.abs(r2(x.recAnterior + x.credito + x.restante) - totalItem(x)) <= 0.005);
+/** Janela dos recebimentos do título: recebimento anterior (99) e/ou crédito do cliente (06) + o restante. */
+function editarRecAnterior(x) {
+  if (x.recAnterior > 0 && x.principal < x.t.valor - 0.005) { x.principal = x.t.valor; desenharBaixa(); atualizarTotais(); }   // com recebimento anterior baixa inteiro
+  const temCred = (Number(x.t.credito) || 0) > 0;
+  const m = modal(`${x.recAnterior > 0 ? 'Recebimento anterior' : 'Crédito do cliente'} · ${x.t.documento} · ${x.t.nome}`, '540px');
+  const disp = creditoDisp(x);
+  let total = totalItem(x);
+  // já vem com o crédito disponível (até o que falta do título); se for usar só uma parte, é só editar
+  let credito = x.creditoDefinido ? (x.credito || 0) : (temCred ? Math.max(0, r2(Math.min(disp, total - x.recAnterior))) : 0);
+  const falta = () => r2(total - x.recAnterior - credito);
+  const linha = (rotulo, valor, cls = '') => el('div', { class: `rec-linha ${cls}` }, el('span', null, rotulo), el('b', null, fmt(valor)));
+  const oTotal = el('b', null, fmt(total)), oFalta = el('b', null, fmt(falta()));
+  const atualizar = () => { total = totalItem(x); oTotal.textContent = fmt(total); oFalta.textContent = fmt(falta()); conferir(); };
+  // multa e juros editáveis aqui (como na grade de baixa): mudam o total e o que falta
+  const editavel = (rotulo, chave) => {
+    const i = el('input', { class: 'num', value: fmt(x[chave]), style: 'width:140px' });
+    i.addEventListener('change', () => {
+      const v = lerNum(i.value);
+      if (!Number.isFinite(v) || v < 0) { toast('Valor inválido.', 'erro'); i.value = fmt(x[chave]); return; }
+      x[chave] = r2(v); x.encargosManuais = true; i.value = fmt(x[chave]);
+      atualizar(); desenharBaixa(); atualizarTotais();
+    });
+    return el('div', { class: 'rec-linha' }, el('span', null, rotulo), i);
+  };
+  // crédito do cliente: usa tudo ou só uma parte (até o disponível e até o que falta)
+  const iCred = el('input', { class: 'num', value: fmt(credito), style: 'width:140px' });
+  iCred.addEventListener('change', () => {
+    const v = lerNum(iCred.value);
+    const max = Math.min(disp, r2(total - x.recAnterior));
+    if (!Number.isFinite(v) || v < 0) { toast('Valor inválido.', 'erro'); iCred.value = fmt(credito); return; }
+    if (v > max + 0.005) { toast(`O crédito usado vai até R$ ${fmt(max)} (${disp < r2(total - x.recAnterior) ? 'disponível do cliente' : 'o que falta do título'}).`, 'erro'); iCred.value = fmt(credito); return; }
+    credito = r2(v); iCred.value = fmt(credito); atualizar();
+  });
+  const inp = el('input', { class: 'num', value: x.restante === null ? '' : fmt(x.restante), placeholder: '0,00', style: 'width:140px' });
+  const status = el('div', { class: 'rec-status' });
+  const ok = el('button', { class: 'btn btn-primario' }, 'OK');
+  const conferir = () => {
+    if (!x.recAnterior && !(credito > 0)) { status.className = 'rec-status'; status.textContent = 'Sem crédito usado: baixa normal, o total entra no tipo de recebimento escolhido.'; ok.disabled = false; return 'normal'; }
+    const v = lerNum(inp.value);
+    if (!String(inp.value).trim() || !Number.isFinite(v) || v < 0) { status.className = 'rec-status'; status.textContent = `Informe o restante: falta R$ ${fmt(falta())}.`; ok.disabled = true; return null; }
+    const partes = [x.recAnterior, credito, v].filter((n, k) => k === 2 || n > 0);
+    const soma = r2(x.recAnterior + credito + v), dif = r2(total - soma);
+    const conta = `${partes.map(fmt).join(' + ')} = ${fmt(soma)}`;
+    if (Math.abs(dif) <= 0.005) { status.className = 'rec-status fecha'; status.textContent = `Fecha: ${conta}`; ok.disabled = false; return r2(v); }
+    status.className = 'rec-status nao'; status.textContent = `Não fecha: ${conta} · ${dif > 0 ? `faltam R$ ${fmt(dif)}` : `sobram R$ ${fmt(-dif)}`}`;
+    ok.disabled = true; return null;
+  };
+  inp.addEventListener('input', conferir);
+  inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ok.disabled) ok.click(); });
+  ok.addEventListener('click', () => {
+    const v = conferir(); if (v === null) return;
+    x.credito = credito; x.creditoDefinido = true; x.restante = v === 'normal' ? null : v;
+    m.fechar(); desenharBaixa(); atualizarTotais();
+  });
+  const textos = [];
+  if (x.recAnterior > 0) textos.push(`Este título tem ${x.t.qtdRecAnterior > 1 ? `${x.t.qtdRecAnterior} recebimentos lançados no ERP que ainda não foram baixados. Eles entram` : 'um recebimento lançado no ERP que ainda não foi baixado. Ele entra'} na baixa como 99 - Rec. Anterior e não ${x.t.qtdRecAnterior > 1 ? 'movimentam' : 'movimenta'} a conta de novo.`);
+  if (temCred) textos.push(`O cliente tem crédito (adiantamento) de R$ ${fmt(x.t.credito)}${disp < x.t.credito - 0.005 ? `, R$ ${fmt(disp)} livre para este título (o resto está em outros títulos desta baixa)` : ''}. Já vem com o crédito; para usar só uma parte, mude o valor. Entra como 06 - Credito e não movimenta a conta de novo.`);
+  textos.push('Só o restante entra no caixa/banco.');
+  m.corpo.append(
+    el('p', { class: 'cinza' }, textos.join(' ')),
+    linha('Valor do título', x.principal), linha('Desconto', x.desconto ? -x.desconto : 0), editavel('Multa', 'multa'), editavel('Juros', 'juros'), linha('Retenção', retItem(x) ? -retItem(x) : 0),
+    el('div', { class: 'rec-linha forte' }, el('span', null, 'Total a receber'), oTotal),
+    x.recAnterior > 0 ? linha('Recebimento anterior (99 - Rec. Anterior)', -x.recAnterior, 'rec') : '',
+    temCred ? el('div', { class: 'rec-linha cred' }, el('span', null, `Crédito do cliente usado (06 - Credito) · disponível ${fmt(disp)}`), el('span', { class: 'rec-cred' }, iCred)) : '',
+    el('div', { class: 'rec-linha forte' }, el('span', null, 'Falta receber'), oFalta),
+    el('div', { class: 'rec-linha entrada' }, el('span', null, 'Restante recebido agora'), inp), status);
+  m.rodape.append(el('button', { class: 'btn', onclick: () => m.fechar() }, 'Cancelar'), ok);
+  conferir(); setTimeout(() => (temCred && !x.recAnterior ? iCred : inp).focus(), 0);
+}
 
 /** Janela das retenções de um título (uma linha por tipo, como na Baixa de Documento do ERP). */
 function editarRetencoes(x) {
@@ -195,8 +406,14 @@ function editarRetencoes(x) {
   desenhar();
 }
 function passar(lista) {
-  for (const t of lista) if (!estado.naBaixa.has(t.documento)) estado.naBaixa.set(t.documento, novoItem(t));
+  const novos = [];
+  for (const t of lista) if (!estado.naBaixa.has(t.documento)) { const x = novoItem(t); estado.naBaixa.set(t.documento, x); novos.push(x); }
   desenharTudo();
+  // crédito do cliente (adiantamento): já entra usado, como o recebimento anterior; para não usar ou usar parte, muda na janela
+  for (const x of novos) if (x.t.credito > 0) { x.credito = Math.max(0, r2(Math.min(creditoDisp(x), totalItem(x) - x.recAnterior))); x.creditoDefinido = true; }
+  desenharTudo();
+  const comRec = novos.filter((x) => x.recAnterior > 0), comCred = novos.filter((x) => x.credito > 0);
+  if (comRec.length || comCred.length) toast(`${[comRec.length ? `${comRec.length} com recebimento anterior` : '', comCred.length ? `${comCred.length} com crédito do cliente` : ''].filter(Boolean).join(' e ')}: clique no valor em vermelho e informe o restante.`, 'erro');
 }
 function voltar(docs) { for (const d of docs) estado.naBaixa.delete(d); desenharTudo(); }
 function recalcularEncargos(forcar = false) {
@@ -212,6 +429,7 @@ function campoNum(x, chave, titulo) {
   i.addEventListener('change', () => {
     const v = lerNum(i.value);
     if (!Number.isFinite(v) || v < 0) { toast('Valor inválido.', 'erro'); i.value = fmt(x[chave]); return; }
+    if (chave === 'principal' && x.recAnterior > 0 && v < x.t.valor - 0.005) { toast(`O título ${x.t.documento} tem recebimento anterior: baixa inteiro (não dá baixa parcial).`, 'erro'); i.value = fmt(x[chave]); return; }
     if (chave === 'principal' && (v <= 0 || v > x.t.valor + 0.001)) { toast(`O valor baixado tem que ser maior que zero e até ${fmt(x.t.valor)} (o que falta do título).`, 'erro'); i.value = fmt(x[chave]); return; }
     x[chave] = r2(v);
     if (chave === 'multa' || chave === 'juros') x.encargosManuais = true;
@@ -230,7 +448,10 @@ function desenharBaixa() {
     const ck = el('input', { type: 'checkbox' }); ck.checked = x.marcado;
     ck.addEventListener('change', () => { x.marcado = ck.checked; });
     const saldo = r2(x.t.valor - x.principal);
-    return el('tr', { class: x.marcado ? 'marcado' : '' },
+    const rec = !x.recAnterior ? '' : el('button', { class: `btn-rec ${recOk(x) ? 'ok' : 'falta'}`,
+      title: recOk(x) ? `Recebimento anterior ${fmt(x.recAnterior)} + restante ${fmt(x.restante)} = ${fmt(totalItem(x))} (clique para mudar)` : 'Recebimento lançado no ERP e não baixado: clique e informe o restante',
+      onclick: () => editarRecAnterior(x) }, recOk(x) ? fmt(x.recAnterior) : `${fmt(x.recAnterior)} !`);
+    return el('tr', { class: `${x.marcado ? 'marcado' : ''}${recOk(x) ? '' : ' rec-pend'}`, oncontextmenu: temMenu(x.t) ? (ev) => menuTitulo(ev, x.t) : null },
       el('td', null, ck), el('td', { class: 'n' }, dr || '-'), el('td', { class: 'n' }, db || '-'),
       el('td', { class: 'cod' }, x.t.codigo),
       el('td', { class: 'nome clicavel', title: 'Clique para voltar o título para cima', onclick: () => voltar([x.t.documento]) }, x.t.nome),
@@ -239,6 +460,10 @@ function desenharBaixa() {
       el('td', null, campoNum(x, 'desconto', 'Desconto')),
       el('td', null, campoNum(x, 'multa', 'Multa')), el('td', null, campoNum(x, 'juros', x.encargosManuais ? 'Juros (mudado à mão)' : 'Juros (calculado pelo ERP)')),
       el('td', null, el('button', { class: `btn-ret${retItem(x) > 0 ? ' tem' : ''}`, title: x.retencoes.length ? x.retencoes.map((r) => `${r.tipo}: ${fmt(r.valor)}`).join(' · ') + ' (clique para mudar)' : 'Clique para incluir retenção', onclick: () => editarRetencoes(x) }, fmt(retItem(x)))),
+      el('td', null, rec),
+      el('td', null, !(x.t.credito > 0) ? '' : el('button', { class: `btn-rec ${x.credito > 0 ? (recOk(x) ? 'ok' : 'falta') : 'disp'}`,
+        title: x.credito > 0 ? `Crédito do cliente usado ${fmt(x.credito)} (clique para mudar)` : `Cliente com crédito (adiantamento) de ${fmt(x.t.credito)}: clique para usar`,
+        onclick: () => editarRecAnterior(x) }, x.credito > 0 && !recOk(x) ? `${fmt(x.credito)} !` : fmt(x.credito || 0))),
       el('td', { class: 'n forte' }, fmt(totalItem(x))), el('td', { class: `n${saldo > 0 ? ' parcial' : ''}` }, fmt(saldo)),
       el('td', null, [x.cheque ? `Cheque ${x.cheque}` : '', x.observacao || x.t.observacao].filter(Boolean).join(' · ')));
   });
@@ -307,19 +532,31 @@ async function baixar() {
     const isoDe = (br) => br.split('/').reverse().join('-');
     if (foraDoPeriodo(isoDe(dr)) || foraDoPeriodo(isoDe(db))) { desenharPeriodo(); toast(`As datas precisam estar no período aberto do ERP: ${isoBr(pe.de) || '...'} a ${isoBr(pe.ate) || '...'}.`, 'erro'); return; }
   }
+  const semRestante = itens.filter((x) => !recOk(x));
+  if (semRestante.length) {
+    const y = semRestante[0];
+    toast(`O título ${y.t.documento} ${y.recAnterior > 0 ? `tem recebimento anterior de R$ ${fmt(y.recAnterior)}` : `usa crédito do cliente de R$ ${fmt(y.credito)}`}: informe o restante que fecha o total.${semRestante.length > 1 ? ` (${semRestante.length} títulos assim)` : ''}`, 'erro');
+    editarRecAnterior(semRestante[0]); return;
+  }
   const empresa = $('#empresa').selectedOptions[0]?.textContent || '';
   const tot = itens.reduce((a, x) => a + totalItem(x), 0);
+  const recTot = r2(itens.reduce((a, x) => a + x.recAnterior, 0));
+  const credTot = r2(itens.reduce((a, x) => a + (x.credito || 0), 0));
   const parciais = itens.filter((x) => x.principal < x.t.valor - 0.005).length;
   const retTot = r2(itens.reduce((a, x) => a + retItem(x), 0));
   const ok = await confirmar(`Baixar ${itens.length} título(s) da ${empresa} no ERP, total R$ ${fmt(tot)}?\n\n`
     + `Recebimento em ${dr} · baixa em ${db}\nTipo de recebimento: ${forma.codigo} - ${forma.nome}${forma.conta ? ` (entra na conta ${forma.conta} do caixa/banco)` : ' (sem lançamento no caixa/banco)'}\n`
     + `${retTot > 0 ? `Retenções: R$ ${fmt(retTot)} (não entram no caixa)\n` : ''}`
+    + `${recTot > 0 ? `Recebimento anterior: R$ ${fmt(recTot)} (99 - Rec. Anterior, já entrou no caixa; só o restante entra agora)\n` : ''}`
+    + `${credTot > 0 ? `Crédito do cliente usado: R$ ${fmt(credTot)} (06 - Credito, já entrou no caixa)\n` : ''}`
+    + `${recTot + credTot > 0 ? `Entra agora no caixa/banco: R$ ${fmt(r2(tot - recTot - credTot))}\n` : ''}`
     + `Baixado por: ${estado.usuario}\n${parciais ? `\n${parciais} baixa(s) parcial(is): o saldo continua no Contas a Receber.\n` : ''}`
     + '\nOs títulos saem do Contas a Receber e vão para o Contas Recebidas, com a baixa e o lançamento no caixa como o ERP faz. Se um título der erro, nada é gravado.', 'Baixar');
   if (!ok) return;
   const r = await comEspera(() => bx.api('baixar', {
     banco: bancoAtual(), tipoRecebimento: forma.codigo,
-    itens: itens.map((x) => ({ documento: x.t.documento, dataRecebimento: dr, dataBaixa: db, principal: x.principal, desconto: x.desconto, multa: x.multa, juros: x.juros, retencoes: x.retencoes, cheque: x.cheque, observacao: x.observacao })),
+    itens: itens.map((x) => ({ documento: x.t.documento, dataRecebimento: dr, dataBaixa: db, principal: x.principal, desconto: x.desconto, multa: x.multa, juros: x.juros, retencoes: x.retencoes, cheque: x.cheque, observacao: x.observacao,
+      recAnterior: x.recAnterior || null, credito: x.credito || 0, restante: precisaRestante(x) ? x.restante : null })),
   }), 'Baixando no ERP...');
   if (!r) return;
   toast(r.mensagem, 'ok');
@@ -332,9 +569,8 @@ async function baixar() {
 async function atualizarDados() {
   if (!bancoAtual()) { await iniciar(); return; }
   await comEspera(() => bx.api('recarregar'));
-  const forma = $('#forma').value, tipoDoc = $('#tipoDoc').value;
+  const forma = $('#forma').value;
   await carregarEmpresa();   // tipos de documento, de recebimento e de retenção
-  if (estado.tiposDoc.some((t) => t.codigo === tipoDoc)) $('#tipoDoc').value = tipoDoc;
   if (estado.formas.some((f) => f.codigo === forma)) { $('#forma').value = forma; avisoGrupo(); }
   if (estado.localizados.length || estado.naBaixa.size) {
     await localizar();
@@ -513,6 +749,13 @@ function trocarUsuario() {
 $('#trocarUsuario').addEventListener('click', (ev) => { ev.preventDefault(); trocarUsuario(); });
 
 $('#venceDe').value = hojeIso(-30); $('#venceAte').value = hojeIso();
+// flag "Exibir situação da carga": fica lembrada neste computador
+try { $('#verCarga').checked = localStorage.getItem('bcr.verCarga') === '1'; } catch { /* sem armazenamento */ }
+$('#verCarga').addEventListener('change', async () => {
+  try { localStorage.setItem('bcr.verCarga', verCarga() ? '1' : '0'); } catch { /* */ }
+  if (verCarga()) await buscarCargasSeFaltar();   // marcou depois de localizar: busca só as cargas
+  desenharLocalizados();
+});
 $('#dataRec').value = hojeIso(); $('#dataBaixa').value = hojeIso();
 desenharTudo();
 void iniciar();
