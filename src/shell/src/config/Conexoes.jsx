@@ -253,6 +253,88 @@ export function Conexoes({ avisar }) {
           </div>
         </div>
       </div>
+      <ServidorPai avisar={avisar} aoReceber={carregar} />
     </section>
+  )
+}
+
+
+/**
+ * Parallello Servidor ("versão pai"): guarda as senhas do SQL no servidor do cliente e entrega
+ * para os computadores da empresa, para não precisar digitar a senha em cada instalação.
+ */
+function ServidorPai({ avisar, aoReceber }) {
+  const [e, setE] = useState(null)
+  const [endereco, setEndereco] = useState('')
+  const [ocupado, setOcupado] = useState('')
+  const atualizar = useCallback(async () => {
+    const r = await api().servidorPai.estado().catch((err) => ({ erro: mensagem(err) }))
+    setE(r)
+    setEndereco(r.endereco ?? '')
+  }, [])
+  useEffect(() => { void atualizar() }, [atualizar])
+
+  const fazer = async (nome, fn) => {
+    setOcupado(nome)
+    try { await fn() } catch (err) { avisar(mensagem(err), 'erro') } finally { setOcupado(''); void atualizar() }
+  }
+  const lista = (erros) => (erros?.length ? ` Não deu: ${erros.join(' · ')}` : '')
+
+  if (!e) return null
+  const achou = e.servidor?.ok
+  return (
+    <div className="cartao servidor-pai">
+      <h2>Parallello Servidor</h2>
+      <p className="campo-dica">
+        Instale o Parallello no servidor do cliente e ligue o Parallello Servidor nele. Envie as senhas uma vez e os outros computadores da empresa
+        recebem a senha sozinhos depois do login, sem digitar. A senha fica só na rede do cliente, nunca vai para a nuvem.
+      </p>
+
+      <div className="servidor-pai-linha">
+        <span className={'servidor-pai-ponto ' + (achou ? 'ok' : 'nao')} aria-hidden="true" />
+        <div>
+          <b>{achou ? `Servidor encontrado: ${e.servidor.computador} (${e.servidor.endereco})` : 'Nenhum servidor encontrado'}</b>
+          <div className="campo-dica">{achou ? `${e.servidor.conexoes} senha(s) guardada(s) nele.` : e.servidor?.erro}</div>
+        </div>
+      </div>
+
+      <div className="servidor-pai-endereco">
+        <Campo rotulo="Endereço do servidor (opcional)" dica="Vazio = procura sozinho na rede. Ex.: SERVIDOR ou 192.168.0.10">
+          <input value={endereco} onChange={(ev) => setEndereco(ev.target.value)} placeholder="procurar na rede" />
+        </Campo>
+        <button className="botao" disabled={!!ocupado} onClick={() => fazer('endereco', async () => { await api().servidorPai.endereco(endereco) })}>
+          {ocupado === 'endereco' ? 'Procurando…' : endereco.trim() ? 'Usar este endereço' : 'Procurar na rede'}
+        </button>
+        {achou && <button className="botao" disabled={!!ocupado} onClick={() => fazer('esquecer', () => api().servidorPai.esquecer())}>Esquecer o servidor</button>}
+      </div>
+
+      <div className="cartao-acoes">
+        <button className="botao" disabled={!!ocupado || !achou} onClick={() => fazer('buscar', async () => {
+          const r = await api().servidorPai.buscar()
+          avisar(r.faltavam ? `${r.recebidas} de ${r.faltavam} senha(s) recebida(s) do servidor.${lista(r.erros)}` : 'Todas as conexões deste computador já têm senha.', r.erros?.length ? 'erro' : undefined)
+          aoReceber?.()
+        })}>{ocupado === 'buscar' ? 'Buscando…' : 'Buscar as senhas que faltam'}</button>
+        <button className="botao primario" disabled={!!ocupado || !achou} onClick={() => fazer('enviar', async () => {
+          const r = await api().servidorPai.enviar()
+          avisar(`${r.enviadas} de ${r.total} senha(s) enviada(s) para o servidor.${lista(r.erros)}`, r.erros?.length ? 'erro' : undefined)
+        })}>{ocupado === 'enviar' ? 'Enviando…' : 'Enviar as senhas deste computador'}</button>
+      </div>
+
+      {e.windows && (
+        <div className="servidor-pai-local">
+          <div>
+            <b>Este computador como Parallello Servidor</b>
+            <div className="campo-dica">
+              {e.local?.ligado
+                ? `Ligado (porta ${e.local.porta}, ${e.local.conexoes} senha(s) guardada(s)). Liga sozinho com o Windows, mesmo sem ninguém logado.`
+                : 'Desligado. Ligue só no servidor do cliente (o Windows vai pedir permissão de administrador).'}
+            </div>
+          </div>
+          {e.local?.ligado
+            ? <button className="botao perigo" disabled={!!ocupado} onClick={() => fazer('desligar', async () => { await api().servidorPai.desligar(); avisar('Parallello Servidor desligado neste computador.') })}>{ocupado === 'desligar' ? 'Desligando…' : 'Desligar'}</button>
+            : <button className="botao" disabled={!!ocupado} onClick={() => fazer('ligar', async () => { await api().servidorPai.ligar(); avisar('Parallello Servidor ligado neste computador. Agora envie as senhas.') })}>{ocupado === 'ligar' ? 'Ligando…' : 'Ligar o Parallello Servidor aqui'}</button>}
+        </div>
+      )}
+    </div>
   )
 }

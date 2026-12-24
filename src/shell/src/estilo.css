@@ -1076,3 +1076,14 @@ input[type=checkbox]:disabled { cursor: not-allowed; opacity: 0.35; }
 .posters-previa .vitrine-slide.so-imagem .vitrine-visual.imagem img { max-height: 300px; }
 .posters-previa .vitrine-visual.unico img { width: min(70%, 200px); }
 .posters-previa .vitrine-visual.grade { max-width: 280px; }
+
+/* ---------- Parallello Servidor (Configuração > Conexão com o banco) ---------- */
+.servidor-pai { margin-top: 18px; }
+.servidor-pai-linha { display: flex; gap: 12px; align-items: center; }
+.servidor-pai-ponto { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.servidor-pai-ponto.ok { background: #19a463; box-shadow: 0 0 0 4px rgba(25, 164, 99, 0.15); }
+.servidor-pai-ponto.nao { background: #c3c9d1; }
+.servidor-pai-endereco { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.servidor-pai-endereco > :first-child { flex: 1 1 280px; }
+.servidor-pai-endereco > .botao { margin-bottom: 24px; }
+.servidor-pai-local { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid var(--linha); }

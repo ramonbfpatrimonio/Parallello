@@ -12,6 +12,15 @@ contextBridge.exposeInMainWorld('parallello', {
   estado: () => chamar('estado'),
   abrir: (id, opcoes) => chamar('abrir', id, opcoes), // { nova: true } = outra aba do mesmo sistema
   vitrine: () => chamar('vitrine'), // posters da tela de login
+  servidorPai: {
+    estado: () => chamar('servidorPai:estado'),
+    endereco: (e) => chamar('servidorPai:endereco', e),
+    esquecer: () => chamar('servidorPai:esquecer'),
+    buscar: () => chamar('servidorPai:buscar'),
+    enviar: () => chamar('servidorPai:enviar'),
+    ligar: () => chamar('servidorPai:ligar'),
+    desligar: () => chamar('servidorPai:desligar'),
+  },
   vitrineTodos: () => chamar('vitrine:todos'),
   salvarVitrine: (lista) => chamar('vitrine:salvar', lista),
   mostrar: (id) => chamar('mostrar', id),

@@ -17,6 +17,7 @@ const etapas = [
   ['Painel de Supervisão', 'node', ['--test', 'src/modulos/painel-supervisor/app/tests/painel.test.js', 'src/modulos/painel-supervisor/app/tests/parallello.test.js']],
   // roda o arquivo direto (sem --test): no Windows, se o processo cair, o erro aparece na tela em vez de sumir
   ['Instalador do Parallello (banco do cliente)', 'node', ['--test', 'tests/instalador-banco.test.mjs']],
+  ['Parallello Servidor (senhas das conexões pela rede)', 'node', ['--test', 'tests/parallello-servidor.test.mjs']],
   ['Parallello', 'node', ['tests/parallello.test.mjs']]
 ]
 // Regras do banco da nuvem (RLS): só com um PostgreSQL disponível (PGHOST=... npm test)

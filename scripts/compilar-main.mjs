@@ -39,6 +39,8 @@ export async function compilarMain({ dev = false } = {}) {
   copyFileSync(resolve(raiz, 'src/modulos/analise-credito/manual/Manual do Usuario - Analise de Credito.pdf'), out('main/manual/Manual do Usuario - Analise de Credito.pdf'))
   await compilarCobranca()
   await compilarPainelSupervisor()
+  // Parallello Servidor: um arquivo só, roda com o próprio Parallello.exe (ELECTRON_RUN_AS_NODE)
+  await build({ ...comum, alias: {}, entryPoints: [src('servidor/parallello-servidor.js')], outfile: out('servidor/parallello-servidor.js'), external: ['electron'] })
   // preloads: um por tela. Só podem usar o módulo 'electron' (telas em sandbox).
   const preloads = {
     shell: src('preload/shell.js'),

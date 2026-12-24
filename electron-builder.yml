@@ -14,6 +14,8 @@ asarUnpack:
   # Cobrança: o servidor dela roda num processo separado e lê as telas do disco
   - out/cobranca/**
   - out/painel-supervisor/**
+  # Parallello Servidor: roda fora do Electron (Parallello.exe como Node), lê o próprio arquivo
+  - out/servidor/**
   - node_modules/pdfjs-dist/**
   - node_modules/msnodesqlv8/**
 win:

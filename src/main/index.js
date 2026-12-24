@@ -19,6 +19,7 @@ import { criarSessao } from './sessao.js';
 import { ehSenhaMaster } from '../compartilhado/master.js';
 import * as conexoesCentrais from '../compartilhado/conexoes';
 import * as nuvem from './nuvem.js';
+import { criarServidorPai } from './servidorPai.js';
 import * as bancoSql from '../modulos/gerar-pre-venda/main/db';
 
 const ALTURA_BARRA = 48;
@@ -717,6 +718,45 @@ canal('vitrine:salvar', async (lista) => {
   return ativos;
 });
 
+// ---------------- Parallello Servidor ("versão pai": senhas das conexões pela rede da empresa) ----------------
+const servidorPai = criarServidorPai({
+  lerConfig: () => lerConfigGeral(),
+  gravarConfig: (cfg) => {
+    fs.mkdirSync(path.dirname(arqConfigGeral()), { recursive: true });
+    fs.writeFileSync(arqConfigGeral(), JSON.stringify(cfg, null, 2));
+  },
+  token: () => nuvem.token(),
+  conexoes: {
+    listar: () => conexoesParaModulos.listar(),
+    senha: (id) => conexoesParaModulos.senha(id),
+    salvarSenha: (id, senha) => conexoesCentrais.salvarSenha(id, senha),
+  },
+});
+canal('servidorPai:estado', () => servidorPai.estado());
+canal('servidorPai:endereco', (endereco) => {
+  sessao.exigirConfig();
+  servidorPai.definirEndereco(endereco);
+  return servidorPai.estado();
+});
+canal('servidorPai:esquecer', () => {
+  sessao.exigirConfig();
+  servidorPai.esquecer();
+  return servidorPai.estado();
+});
+canal('servidorPai:buscar', () => servidorPai.completarSenhas({ avisarErro: true }));
+canal('servidorPai:enviar', () => {
+  sessao.exigirConfig();
+  return servidorPai.enviarSenhas();
+});
+canal('servidorPai:ligar', () => {
+  sessao.exigirConfig();
+  return servidorPai.ligarAqui();
+});
+canal('servidorPai:desligar', () => {
+  sessao.exigirConfig();
+  return servidorPai.desligarAqui();
+});
+
 canal('config:geral', () => lerConfigGeral());
 canal('config:geral:salvar', (d) => {
   sessao.exigirConfig();
@@ -899,7 +939,16 @@ if (!app.requestSingleInstanceLock()) {
         avisarTelas('parallello:sessao-mudou', { ...pub, usuario: sessao.usuarioParaModulo() });
       },
     });
-    sessao.aoSincronizar((empresaId, lista) => conexoesCentrais.sincronizar(empresaId, lista));
+    sessao.aoSincronizar(async (empresaId, lista) => {
+      await conexoesCentrais.sincronizar(empresaId, lista);
+      // faltou a senha de alguma conexão neste computador? pede ao Parallello Servidor (em segundo plano)
+      void servidorPai.completarSenhas().then((r) => {
+        if (r?.recebidas) {
+          avisarBarras('parallello:aviso', `${r.recebidas} senha(s) de conexão recebida(s) do Parallello Servidor.`);
+          avisarMudanca();
+        }
+      });
+    });
     atualizacao = criarAtualizacao(() => avisarMudanca());
     criarJanela();
     setInterval(verificarInatividade, 15 * 1000);
