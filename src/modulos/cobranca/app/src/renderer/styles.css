@@ -2091,3 +2091,31 @@ table.clicavel tbody tr:hover td { background: #F3F6FA; }
 .btn { border-radius: 7px; }
 .btn-verde, .btn-primario { box-shadow: 0 1px 2px rgba(15,25,40,.08); }
 .campo:focus { border-color: var(--foco); box-shadow: 0 0 0 3px rgba(47,111,168,.15); outline: none; }
+
+/* ---------- menu lateral da supervisão recolhível (igual aos outros programas do Parallello) ----------
+   Fechado mostra só os ícones dos grupos; com o mouse em cima abre por cima da tela,
+   sem empurrar o conteúdo, e fecha quando o mouse sai. Digitando na busca ou navegando
+   pelo teclado ele continua aberto. */
+.conteudo.sup-layout { grid-template-columns: 64px minmax(0, 1fr); }
+.sup-menu {
+  position: sticky; z-index: 40; width: 64px; overflow-x: hidden;
+  transition: width .2s ease .12s, box-shadow .2s ease .12s;
+}
+.sup-menu:hover, .sup-menu:has(.menu-busca:focus), .sup-menu:has(:focus-visible) {
+  width: 240px; box-shadow: 12px 0 36px -8px rgba(7, 12, 26, .55); transition-delay: .05s;
+}
+.sup-menu .menu-titulo, .sup-menu .menu-item { white-space: nowrap; }
+.sup-menu .menu-icone { flex: none; width: 24px; justify-content: center; opacity: .9; }
+.sup-menu .menu-icone svg { width: 18px; height: 18px; }
+/* fechado: só os ícones (a seta, o texto e os itens aparecem ao abrir) */
+.sup-menu:not(:hover):not(:has(.menu-busca:focus)):not(:has(:focus-visible)) :is(.menu-busca, .menu-itens, .menu-seta, .menu-titulo-txt) { display: none; }
+.sup-menu:not(:hover):not(:has(.menu-busca:focus)):not(:has(:focus-visible)) .menu-titulo { justify-content: center; padding: 11px 0; position: relative; }
+/* fechado, o total de pendências do grupo vira uma bolinha em cima do ícone */
+.sup-menu:not(:hover):not(:has(.menu-busca:focus)):not(:has(:focus-visible)) .menu-selo-grupo {
+  display: inline-block !important; position: absolute; top: 3px; right: 6px; padding: 0 5px; font-size: 10px; line-height: 15px;
+}
+.sup-menu:not(:hover):not(:has(.menu-busca:focus)):not(:has(:focus-visible)) .menu-selo-grupo[hidden] { display: none !important; }
+.sup-menu .menu-titulo-txt, .sup-menu .menu-itens { animation: sup-menu-aparece .18s ease .1s both; }
+@keyframes sup-menu-aparece { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 1100px) { .conteudo.sup-layout { grid-template-columns: 64px minmax(0, 1fr); } .sup-menu { position: sticky; } }
+@media (prefers-reduced-motion: reduce) { .sup-menu { transition: none; } .sup-menu .menu-titulo-txt, .sup-menu .menu-itens { animation: none; } }
