@@ -321,3 +321,26 @@ test('administrador da empresa: pode usar os contratados; na configuração (sen
   s.fecharConfig()
   await assert.rejects(s.listarUsuarios(), /bloqueada/)
 })
+
+// conexões: a sincronização com a nuvem não troca o servidor de quem já tem a conexão
+const conexoesLocais = await carregar('src/compartilhado/conexoes.ts', {
+  plugins: [{ name: 'electron-falso', setup(b) {
+    b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'falso' }))
+    b.onLoad({ filter: /.*/, namespace: 'falso' }, () => ({ contents: 'export const safeStorage = { isEncryptionAvailable: () => false }' }))
+  } }]
+})
+test('atualizar as conexões da nuvem não muda o servidor dos computadores que já têm a conexão', async () => {
+  const C = conexoesLocais
+  C.definirPasta(pastaTemp())
+  const nuvem = (servidor) => [{ id: 'c1', empresaId: 'e1', cliente: 'Hage', nome: 'COMERCIO', cor: '#000', servidor, instancia: '', porta: null, autenticacao: 'sql', usuario: 'sa', banco: 'HAGE.0001', driver: 'tedious', criptografar: false, cnpjsEmpresa: [], ativo: true, regras: {} }]
+  // computador novo: recebe o servidor da nuvem
+  await C.sincronizar('e1', nuvem('SERVIDOR-CLIENTE'))
+  assert.equal((await C.listarPerfis())[0].servidor, 'SERVIDOR-CLIENTE')
+  await C.salvarSenha('c1', 'x')
+  // alguém mudou o servidor na nuvem (ex.: servidor de teste): este computador continua no dele
+  await C.sincronizar('e1', nuvem('THIAGO-DELL').map((c) => ({ ...c, banco: 'HAGE.0001.Log' })))
+  const [p] = await C.listarPerfis()
+  assert.equal(p.servidor, 'SERVIDOR-CLIENTE')
+  assert.equal(p.banco, 'HAGE.0001.Log', 'o resto do cadastro continua vindo da nuvem')
+  assert.equal(p.temSenha, true)
+})

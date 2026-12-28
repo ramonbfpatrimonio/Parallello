@@ -151,8 +151,14 @@ export async function sincronizar(empresaId: string, lista: DadosConexaoNuvem[])
   const anteriores = new Map(d.perfis.map((p) => [p.id, p]))
   const daNuvem: PerfilArmazenado[] = lista.map((dados) => {
     const antes = anteriores.get(dados.id)
+    // O endereço do servidor é de cada computador: quem já tem a conexão continua no servidor
+    // dele (a nuvem só dá o servidor para os computadores que ainda não têm a conexão).
+    const endereco = antes?.servidor?.trim()
+      ? { servidor: antes.servidor, instancia: antes.instancia ?? '', porta: antes.porta ?? null }
+      : {}
     return {
       ...dados,
+      ...endereco,
       empresaId,
       ativo: dados.ativo ?? true,
       regras: { ...REGRAS_PADRAO, ...dados.regras },

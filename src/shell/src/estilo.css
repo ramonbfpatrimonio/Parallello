@@ -1087,3 +1087,4 @@ input[type=checkbox]:disabled { cursor: not-allowed; opacity: 0.35; }
 .servidor-pai-endereco > :first-child { flex: 1 1 280px; }
 .servidor-pai-endereco > .botao { margin-bottom: 24px; }
 .servidor-pai-local { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid var(--linha); }
+.servidor-padrao { grid-column: 1 / -1; font-size: 13px; color: var(--grafite, #555); }

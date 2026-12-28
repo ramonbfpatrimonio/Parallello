@@ -39,6 +39,7 @@ export function Conexoes({ avisar }) {
   const [teste, setTeste] = useState(null)
   const [ocupado, setOcupado] = useState('')
   const [regras, setRegras] = useState(false)
+  const [servidorPadrao, setServidorPadrao] = useState(false)
 
   const carregar = useCallback(async (manterId) => {
     try {
@@ -48,6 +49,7 @@ export function Conexoes({ avisar }) {
       setForm(escolhida ? { ...escolhida } : vazia(d.empresa?.id))
       setSenha('')
       setTeste(null)
+      setServidorPadrao(false)
     } catch (e) {
       avisar(mensagem(e), 'erro')
     }
@@ -81,8 +83,10 @@ export function Conexoes({ avisar }) {
         await api().config.salvarSenhaConexao(form.id, senha)
         avisar('Senha guardada neste computador.')
       } else {
-        const salvo = await api().config.salvarConexao({ ...form, porta: form.porta ? Number(form.porta) : null }, senha || undefined)
-        avisar(daEmpresa ? `Conexão salva para todos os computadores de ${dados.empresa.nome}.` : 'Conexão salva neste computador.')
+        const salvo = await api().config.salvarConexao({ ...form, porta: form.porta ? Number(form.porta) : null }, senha || undefined, { servidorPadrao })
+        avisar(!daEmpresa ? 'Conexão salva neste computador.'
+          : !form.id || servidorPadrao ? `Conexão salva para todos os computadores de ${dados.empresa.nome}.`
+          : `Conexão salva para ${dados.empresa.nome}. O servidor mudou só neste computador.`)
         await carregar(salvo.id)
         return
       }
@@ -171,6 +175,12 @@ export function Conexoes({ avisar }) {
             <Campo rotulo="Porta" dica="Vazio = 1433 ou a da instância.">
               <input value={form.porta ?? ''} onChange={(e) => setForm({ ...form, porta: e.target.value.replace(/\D/g, '') || null })} disabled={somenteSenha} />
             </Campo>
+            {daEmpresa && !somenteSenha && form.id && (
+              <label className="marcador servidor-padrao" title="Sem marcar, o servidor muda só neste computador.">
+                <input type="checkbox" checked={servidorPadrao} onChange={(e) => setServidorPadrao(e.target.checked)} />
+                Usar este servidor também nos computadores novos da empresa (os que já têm a conexão continuam no servidor deles)
+              </label>
+            )}
             <Campo rotulo="Banco de dados">
               {teste?.bancos?.length ? (
                 <select value={form.banco} onChange={set('banco')} disabled={somenteSenha}>

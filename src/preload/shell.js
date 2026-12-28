@@ -61,7 +61,7 @@ contextBridge.exposeInMainWorld('parallello', {
     geral: () => chamar('config:geral'),
     salvarGeral: (d) => chamar('config:geral:salvar', d),
     conexoes: () => chamar('config:conexoes'),
-    salvarConexao: (perfil, senha) => chamar('config:conexoes:salvar', perfil, senha),
+    salvarConexao: (perfil, senha, opcoes) => chamar('config:conexoes:salvar', perfil, senha, opcoes),
     salvarSenhaConexao: (id, senha) => chamar('config:conexoes:senha', id, senha),
     excluirConexao: (id) => chamar('config:conexoes:excluir', id),
     enviarConexao: (id) => chamar('config:conexoes:enviar', id),

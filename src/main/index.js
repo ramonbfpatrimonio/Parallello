@@ -822,7 +822,7 @@ canal('config:conexoes', async () => {
     nativo: bancoSql.nativoDisponivel(),
   };
 });
-canal('config:conexoes:salvar', async (perfil, senha) => {
+canal('config:conexoes:salvar', async (perfil, senha, opcoes) => {
   sessao.exigirConfig();
   const emp = sessao.empresaAtual();
   if (emp && !sessao.temNuvem()) throw new Error('Sem internet: o cadastro da conexão é da empresa e precisa da nuvem. Sem internet dá para salvar só a senha deste computador.');
@@ -830,7 +830,14 @@ canal('config:conexoes:salvar', async (perfil, senha) => {
   const salvo = await conexoesCentrais.salvarPerfil({ ...perfil, empresaId: emp ? emp.id : '' }, senha || undefined);
   if (emp) {
     try {
-      await nuvem.salvarConexao(emp.id, paraNuvem(salvo));
+      const paraEmpresa = paraNuvem(salvo);
+      // Mudou o servidor neste computador? Na nuvem fica o servidor de antes (o dos computadores novos),
+      // a não ser que marque "usar este servidor também nos computadores novos".
+      if (!novo && !opcoes?.servidorPadrao) {
+        const naNuvem = (await nuvem.conexoes(emp.id)).find((c) => c.id === salvo.id)?.dados;
+        if (naNuvem?.servidor?.trim()) Object.assign(paraEmpresa, { servidor: naNuvem.servidor, instancia: naNuvem.instancia ?? '', porta: naNuvem.porta ?? null });
+      }
+      await nuvem.salvarConexao(emp.id, paraEmpresa);
     } catch (e) {
       if (novo) await conexoesCentrais.excluirPerfil(salvo.id).catch(() => {});
       throw new Error(`A conexão não foi salva na empresa: ${e.message}`);
