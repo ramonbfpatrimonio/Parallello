@@ -139,12 +139,23 @@ cada programa): informe a senha de cada conexão uma vez em Configuração (Ctrl
 
 ## Atualização automática (publicar uma versão nova)
 
-Uma atualização para todos os sistemas, pelo GitHub Releases de `ramonbfpatrimonio/Parallello`
-(público, configurado em `electron-builder.yml`). O instalador é gerado **pelo próprio GitHub**
-(roteiro `.github/workflows/release.yml`), então não precisa de token nem de gerar nada no seu computador.
+Uma atualização para todos os sistemas, pelo GitHub Releases de `ramonbfpatrimonio/Parallello-atualizacoes`
+(repositório **público só com os instaladores**, configurado em `electron-builder.yml`). O código fica em
+`ramonbfpatrimonio/Parallello`, que pode ser **privado**. O instalador é gerado **pelo próprio GitHub**
+(roteiro `.github/workflows/release.yml`); nada de token no programa nem no `publicar.cmd`.
 
 ### Uma vez só
-No GitHub: **Settings → Actions → General → Workflow permissions → Read and write permissions → Save**.
+1. No Parallello: **Settings → Actions → General → Workflow permissions → Read and write permissions → Save**.
+2. Crie o repositório **público** `Parallello-atualizacoes` (marque *Add a README file*).
+3. Crie um token em **github.com/settings/personal-access-tokens/new** (*Fine-grained*): *Repository access* →
+   *Only select repositories* → `Parallello-atualizacoes`; *Permissions* → *Contents: Read and write*.
+4. No Parallello: **Settings → Secrets and variables → Actions → New repository secret**, nome
+   `ATUALIZACOES_TOKEN`, valor = o token. Quando o token vencer, gere outro e troque só o valor do segredo.
+
+### Repositório privado
+Cada versão é publicada no `Parallello-atualizacoes` **e copiada** no Release do próprio Parallello, para os
+computadores com versão antiga (que procuram lá) chegarem na versão nova. Depois que todos os computadores
+estiverem na versão nova, mude o Parallello para privado: **Settings → General → Danger Zone → Change visibility**.
 
 ### Toda versão nova
 Dê dois cliques em **`publicar.cmd`** (ou, no cmd, `publicar.cmd minor` para 1.0.x → 1.1.0, `publicar.cmd major` para 2.0.0). Ele:
@@ -167,7 +178,7 @@ no GitHub, baixa, confere o arquivo, fecha o Parallello se estiver aberto e inst
 cada etapa com um check verde. Se uma etapa falhar, aparece o motivo e o botão **Tentar de novo**.
 
 Link que sempre baixa o instalador mais recente:
-https://github.com/ramonbfpatrimonio/Parallello/releases/latest/download/Instalador-Parallello.exe
+https://github.com/ramonbfpatrimonio/Parallello-atualizacoes/releases/latest/download/Instalador-Parallello.exe
 
 Para testar no seu computador: `node scripts/instalador.mjs` e depois `npx electron out-instalador`.
 Para gerar o `.exe` localmente: `npm run instalador` (sai em `dist-instalador\`).

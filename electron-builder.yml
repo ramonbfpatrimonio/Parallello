@@ -42,10 +42,12 @@ nsis:
 # Atualização automática: cada `npm run release` publica um Release no GitHub
 # e os computadores com o Parallello instalado atualizam sozinhos.
 # Crie o repositório (público) antes do primeiro release.
+# As versões saem num repositório público SÓ de instaladores (Parallello-atualizacoes):
+# o código fica no Parallello, que pode ser privado. Os programas instalados procuram as atualizações lá.
 publish:
   provider: github
   owner: ramonbfpatrimonio
-  repo: Parallello
+  repo: Parallello-atualizacoes
   releaseType: release
 # O driver ODBC nativo (msnodesqlv8) é opcional: veja "Driver nativo" no LEIAME.
 npmRebuild: false

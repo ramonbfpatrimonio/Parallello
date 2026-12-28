@@ -10,7 +10,8 @@ import sql from 'mssql'
 import { ehSenhaMaster, ehUsuarioMaster } from '../src/compartilhado/master.js'
 import { prepararBanco } from './banco.js'
 
-const REPO = 'ramonbfpatrimonio/Parallello'
+// repositório público só com os instaladores (o código fica no Parallello, privado)
+const REPO = 'ramonbfpatrimonio/Parallello-atualizacoes'
 // PARALLELLO_INSTALADOR_API: só para testes (servidor falso no lugar do GitHub)
 const API = process.env.PARALLELLO_INSTALADOR_API || `https://api.github.com/repos/${REPO}`
 const TESTE = !!process.env.PARALLELLO_INSTALADOR_API

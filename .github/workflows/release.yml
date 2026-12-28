@@ -1,7 +1,10 @@
 # Publica uma versão nova do Parallello sozinho.
 # Quando uma tag "v1.0.1" (por exemplo) chega no GitHub, este roteiro roda num
 # Windows do próprio GitHub: confere o código, gera o instalador e cria o Release.
-# Os Parallello instalados encontram o Release e se atualizam sozinhos.
+# O Release vai para o repositório PÚBLICO ramonbfpatrimonio/Parallello-atualizacoes (só instaladores);
+# o código fica aqui, no Parallello, que pode ser privado. Os Parallello instalados se atualizam por lá.
+# Precisa do segredo ATUALIZACOES_TOKEN (Settings > Secrets and variables > Actions): um token
+# "fine-grained" com acesso só ao Parallello-atualizacoes, permissão Contents: Read and write.
 name: Publicar versão
 
 on:
@@ -31,19 +34,40 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Gerar instalador e publicar o Release
+      - name: Conferir o token do repositório de atualizações
+        shell: pwsh
+        run: |
+          if (-not $env:GH_TOKEN) { Write-Error 'Falta o segredo ATUALIZACOES_TOKEN (veja o LEIAME, "Repositório privado").'; exit 1 }
+        env:
+          GH_TOKEN: ${{ secrets.ATUALIZACOES_TOKEN }}
+
+      - name: Gerar instalador e publicar o Release (Parallello-atualizacoes)
         run: node scripts/build.mjs && npx electron-builder --win --publish always
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.ATUALIZACOES_TOKEN }}
 
       # Instalador do Parallello (o .exe que pede a senha do administrador e baixa a versão mais recente).
       # Vai junto em todo Release, então o link abaixo sempre funciona:
-      # https://github.com/ramonbfpatrimonio/Parallello/releases/latest/download/Instalador-Parallello.exe
+      # https://github.com/ramonbfpatrimonio/Parallello-atualizacoes/releases/latest/download/Instalador-Parallello.exe
       - name: Anexar o Instalador do Parallello ao Release
         shell: pwsh
         run: |
           npm run instalador
           $versao = node -p "require('./package.json').version"
-          gh release upload "v$versao" dist-instalador/Instalador-Parallello.exe --clobber
+          gh release upload "v$versao" dist-instalador/Instalador-Parallello.exe --clobber --repo ramonbfpatrimonio/Parallello-atualizacoes
+        env:
+          GH_TOKEN: ${{ secrets.ATUALIZACOES_TOKEN }}
+
+      # Cópia do Release aqui no Parallello também. Serve para a passagem: os computadores com a versão
+      # antiga ainda procuram atualização neste repositório e assim chegam na versão nova (que já aponta
+      # para o Parallello-atualizacoes). Depois que todos atualizarem, este repositório pode ficar privado.
+      - name: Copiar o Release para este repositório (passagem das versões antigas)
+        shell: pwsh
+        run: |
+          $versao = node -p "require('./package.json').version"
+          $arquivos = @("dist/Parallello-Setup-$versao.exe", "dist/Parallello-Setup-$versao.exe.blockmap", "dist/latest.yml", "dist-instalador/Instalador-Parallello.exe")
+          gh release view "v$versao" --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload "v$versao" @arquivos --clobber --repo $env:GITHUB_REPOSITORY }
+          else { gh release create "v$versao" @arquivos --title "v$versao" --notes "Parallello $versao" --repo $env:GITHUB_REPOSITORY }
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

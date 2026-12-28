@@ -46,7 +46,7 @@ echo  Versao %VERSAO% enviada.
 echo  O GitHub esta gerando o instalador (leva uns 5 a 10 minutos):
 echo  https://github.com/ramonbfpatrimonio/Parallello/actions
 echo  Quando terminar, o Release aparece em:
-echo  https://github.com/ramonbfpatrimonio/Parallello/releases
+echo  https://github.com/ramonbfpatrimonio/Parallello-atualizacoes/releases
 echo  Depois disso, os computadores atualizam sozinhos.
 echo ============================================================
 pause
