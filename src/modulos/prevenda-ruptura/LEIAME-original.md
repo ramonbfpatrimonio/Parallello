@@ -29,9 +29,7 @@ O executável instalado também aceita `--demo`.
 
 ### Senha master
 
-A senha master é fixa no código e muda todo dia: `@t1v0ERP10` + a data do computador no formato DDMMAAAA.
-Exemplo: em 29/10/2026 a senha é `@t1v0ERP1029102026`. Ela não pode ser alterada pela tela; para mudar o padrão,
-edite `senhaMasterDoDia()` em `electron/main.js`.
+A senha master é a mesma do Parallello (prefixo secreto + data do computador em DDMMAAAA).
 
 ## Estrutura
 

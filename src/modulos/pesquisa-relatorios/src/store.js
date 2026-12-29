@@ -51,6 +51,12 @@ function nomeComparavel(s) {
   return semAcento(String(s)).toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+function nomeImagemSeguro(nome) {
+  if (typeof nome !== 'string' || !nome) return null;
+  const base = path.basename(nome.replace(/\\/g, '/'));
+  return base === nome && /^[\w.-]{1,120}\.(gif|png|jpe?g|webp|bmp)$/i.test(base) && !base.startsWith('.') ? base : null;
+}
+
 function validarBanco(obj) {
   if (!obj || typeof obj !== 'object') throw new Error('Arquivo inválido: não é um banco de relatórios.');
   if (!Array.isArray(obj.modulos) || obj.modulos.some((m) => typeof m !== 'string')) throw new Error('Arquivo inválido: lista de módulos ausente.');
@@ -64,9 +70,10 @@ function validarBanco(obj) {
     ids.add(r.id);
     if (!obj.modulos.includes(r.modulo)) obj.modulos.push(r.modulo);
     r.colunas = unicos(r.colunas.map(limparNomeColuna).filter(Boolean));
-    r.imagem = typeof r.imagem === 'string' ? r.imagem : null;
+    // nome de imagem vem do arquivo/nuvem: só um nome simples de imagem (nada de pasta, ".." ou programa)
+    r.imagem = nomeImagemSeguro(r.imagem);
     r.imagemOriginal = typeof r.imagemOriginal === 'string' ? r.imagemOriginal : null;
-    r.imagemFiltro = typeof r.imagemFiltro === 'string' ? r.imagemFiltro : null;
+    r.imagemFiltro = nomeImagemSeguro(r.imagemFiltro);
     r.funcionalidade = typeof r.funcionalidade === 'string' && r.funcionalidade.trim() ? r.funcionalidade.replace(/\s+/g, ' ').trim() : null;
     r.filtros = limparFiltros(r.filtros);
   }

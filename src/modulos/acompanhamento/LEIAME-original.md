@@ -15,8 +15,7 @@ Ele lê as vendas direto do SQL Server do ERP e **salva tudo localmente**, sem n
 | Empresas e conexões (oculta) | as credenciais que ficavam escritas dentro do VBA |
 
 - **Configuração oculta:** as telas *Empresas e conexões* e *Dados e backup* não aparecem para o usuário.
-  Para abrir: **Ctrl + Shift + B** e a **senha master do dia**: `@t1v0ERP10` + data do computador em DDMMAAAA
-  (ex.: em 29/10/2026 → `@t1v0ERP1029102026`). Ela muda todo dia e sempre funciona.
+  Para abrir: **Ctrl + Shift + B** e a **senha master do Parallello**.
   Em *Dados e backup* dá para cadastrar também uma senha própria, que vale junto com a master.
   O bloqueio vale no processo principal (sem senha, nenhuma alteração de configuração é aceita).
   Use *Bloquear configuração* (ou feche o programa) para esconder de novo.
@@ -47,7 +46,7 @@ Depois de mudar algo em `electron/`, rode `npm run build:main` (o `dev`, o `star
 
 ## Primeiro uso
 
-1. Pressione **Ctrl + Shift + B**, digite a senha master do dia (`@t1v0ERP10` + DDMMAAAA) e, em **Empresas e conexões**, renomeie a empresa e clique em **Adicionar base**.
+1. Pressione **Ctrl + Shift + B**, digite a senha master do dia do Parallello e, em **Empresas e conexões**, renomeie a empresa e clique em **Adicionar base**.
    - Servidor: `192.168.1.199\SQLEXPRESS` (ou cole `192.168.1.199,1433\SQLEXPRESS`; a porta é separada sozinha).
    - Banco: `Hage.0001.Log`. Usuário e senha do SQL Server.
    - Clique em **Testar conexão** e depois em **Salvar**. Repita para `Hage.0002.Log`.

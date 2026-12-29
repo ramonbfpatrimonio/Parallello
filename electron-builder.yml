@@ -2,6 +2,8 @@ appId: br.com.ramon.parallello
 productName: Parallello
 # Usa o Electron já instalado em node_modules (o electron-builder não baixa do GitHub: evita erro 504/timeout)
 electronDist: node_modules/electron/dist
+# travas de segurança do executável (Electron fuses): veja scripts/fuses.cjs
+afterPack: scripts/fuses.cjs
 directories:
   buildResources: build
   output: dist

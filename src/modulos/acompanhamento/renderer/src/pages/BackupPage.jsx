@@ -87,8 +87,7 @@ function AlterarSenha({ avisar }) {
     <div className="card card-corpo">
       <h3><KeyRound size={16} style={{ verticalAlign: -3 }} /> Senha da área de configuração</h3>
       <p className="ajuda">
-        A configuração fica oculta para os usuários. Para abrir: <b>Ctrl + Shift + B</b> e a senha master do dia
-        (<b>@t1v0ERP10</b> + data do computador em DDMMAAAA), que sempre funciona. Se quiser, cadastre abaixo uma senha
+        A configuração fica oculta para os usuários. Para abrir: <b>Ctrl + Shift + B</b> e a senha master do Parallello, que sempre funciona. Se quiser, cadastre abaixo uma senha
         própria, que passa a valer junto com a master.
       </p>
       <div className="grade" style={{ marginTop: 10, maxWidth: 760 }}>

@@ -54,7 +54,7 @@ Para o card no Parallello:
 
 ## Área oculta — Ctrl+Shift+B
 
-Senha do Parallello: `P@r@llell0` + data do computador no formato **ddmmaaaa** (ex.: `P@r@llell010112026`).
+Senha do Parallello: o prefixo secreto da senha master + data do computador no formato **ddmmaaaa**.
 O formato está em `electron/main.cjs`, função `senhaDoDia()`.
 
 - **Conexões**: cadastrar, editar, testar, excluir e definir a conexão em uso. Cada conexão tem nome (empresa), servidor (ou `SERVIDOR\INSTANCIA`), porta, banco, usuário e senha. As senhas são criptografadas pelo Windows.

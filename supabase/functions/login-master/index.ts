@@ -4,20 +4,18 @@
 // entra na conta de super administrador indicada no segredo PARALLELLO_SUPER_EMAIL
 // (Edge Functions > Secrets). Sem o segredo, usa o super administrador ativo mais antigo.
 //
-// Senha master = prefixo fixo + data do computador (DDMMAAAA). O prefixo não fica
-// no código: guardamos só o SHA-256 dele (o mesmo de src/shared/master.ts).
-// Só vale para contas de super administrador ativas (ex.: admin@admin.com).
-// A data aceita é a de hoje em Manaus, com 1 dia de folga para os lados
-// (relógio/fuso do computador).
+// Senha master = prefixo secreto + data do computador (DDMMAAAA). O prefixo NÃO fica no código:
+// o resumo (PBKDF2-SHA256 com sal) fica no segredo PARALLELLO_MASTER_HASH (Edge Functions > Secrets),
+// gerado por "node scripts/trocar-senha-master.mjs". Sem o segredo, o login master pela nuvem fica desligado.
+// Só vale para contas de super administrador ativas.
+// A data aceita é a de hoje em Manaus, com 1 dia de folga para os lados (relógio/fuso do computador).
+// Tentativas erradas ficam na tabela master_tentativas: 5 erros em 15 min bloqueiam o endereço,
+// 30 erros em 15 min (de qualquer lugar) bloqueiam todo mundo por um tempo.
 //
-// Publicar: painel Edge Functions > Deploy a new function > nome login-master >
-// colar este código > Deploy   (ou: npx supabase functions deploy login-master)
+// Publicar: painel Edge Functions > login-master > Code > colar este código > Deploy
+// (ou: npx supabase functions deploy login-master)
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-
-const HASH_PREFIXO = '1fb57b787482404619aeef4b413522a3a365b78b0ed5bb96e2a57826f7c1756d'
-// SHA-256 de 'PARALLELLO-master|' + prefixo da senha master do Parallello
-const HASH_PREFIXO_PARALLELLO = '34027a1c00c9c0a43aaafec6532017d2929c6fc84c10f0155f247ed741eb9e13'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -27,11 +25,6 @@ const cors = {
 const resposta = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-async function sha256(texto: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto))
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('')
-}
 
 /** Datas aceitas (DDMMAAAA): ontem, hoje e amanhã no fuso de Manaus. */
 function datasAceitas(): string[] {
@@ -43,38 +36,62 @@ function datasAceitas(): string[] {
   })
 }
 
-async function senhaMasterValida(senha: string, parallello = false): Promise<boolean> {
+const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+function iguais(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  let d = 0
+  for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]
+  return d === 0
+}
+
+async function senhaMasterValida(senha: string): Promise<boolean> {
+  const m = /^pbkdf2-sha256\$(\d{5,7})\$([A-Za-z0-9+/=]{16,})\$([A-Za-z0-9+/=]{40,})$/.exec((Deno.env.get('PARALLELLO_MASTER_HASH') ?? '').trim())
+  if (!m) return false // segredo não configurado: master pela nuvem desligado
   const s = String(senha ?? '').trim()
   const data = s.slice(-8)
   if (s.length <= 8 || !datasAceitas().includes(data)) return false
-  if (parallello) return (await sha256('PARALLELLO-master|' + s.slice(0, -8))) === HASH_PREFIXO_PARALLELLO
-  return (await sha256('GPV-master|' + s.slice(0, -8))) === HASH_PREFIXO
+  const esperado = b64(m[3])
+  const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode('PARALLELLO-master|' + s.slice(0, -8)), 'PBKDF2', false, ['deriveBits'])
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(m[2]), iterations: Number(m[1]) }, chave, esperado.length * 8))
+  return iguais(bits, esperado)
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (req.method !== 'POST') return resposta({ erro: 'Método não permitido.' }, 405)
   const corpo = await req.json().catch(() => ({}))
-  const parallello = String(corpo.usuario ?? '').trim().toLowerCase() === 'administrador'
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+  // só o login master do Parallello (o do Gerar Pré-Venda antigo foi desligado)
+  if (String(corpo.usuario ?? '').trim().toLowerCase() !== 'administrador') {
+    await espera(800)
+    return resposta({ erro: 'Usuário ou senha incorretos.' }, 401)
+  }
 
-  if (!(await senhaMasterValida(corpo.senha, parallello))) {
+  // limite de tentativas erradas
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'desconhecido'
+  const desde = new Date(Date.now() - 15 * 60_000).toISOString()
+  const [{ count: doIp }, { count: geral }] = await Promise.all([
+    admin.from('master_tentativas').select('id', { count: 'exact', head: true }).eq('ip', ip).gte('quando', desde),
+    admin.from('master_tentativas').select('id', { count: 'exact', head: true }).gte('quando', desde),
+  ])
+  if ((doIp ?? 0) >= 5 || (geral ?? 0) >= 30) {
+    await espera(800)
+    return resposta({ erro: 'Muitas tentativas erradas. Espere 15 minutos e tente de novo.' }, 429)
+  }
+
+  if (!(await senhaMasterValida(corpo.senha))) {
+    await admin.from('master_tentativas').insert({ ip })
+    await admin.from('master_tentativas').delete().lt('quando', new Date(Date.now() - 86400_000).toISOString())
     await espera(800) // atrasa tentativas
     return resposta({ erro: 'Usuário ou senha incorretos.' }, 401)
   }
 
-  let email = String(corpo.email ?? '').trim().toLowerCase()
-  if (parallello) {
-    email = (Deno.env.get('PARALLELLO_SUPER_EMAIL') ?? '').trim().toLowerCase()
-    if (!email) {
-      const { data: sup } = await admin.from('perfis').select('email').eq('papel', 'super_admin').eq('ativo', true).order('criado_em').limit(1).maybeSingle()
-      email = String(sup?.email ?? '').toLowerCase()
-    }
-    if (!email) return resposta({ erro: 'Nenhum super administrador cadastrado na nuvem.' }, 403)
-  }
+  let email = (Deno.env.get('PARALLELLO_SUPER_EMAIL') ?? '').trim().toLowerCase()
   if (!email) {
-    await espera(800)
-    return resposta({ erro: 'E-mail ou senha incorretos.' }, 401)
+    const { data: sup } = await admin.from('perfis').select('email').eq('papel', 'super_admin').eq('ativo', true).order('criado_em').limit(1).maybeSingle()
+    email = String(sup?.email ?? '').toLowerCase()
   }
+  if (!email) return resposta({ erro: 'Nenhum super administrador cadastrado na nuvem.' }, 403)
 
   // Acha o login pelo e-mail no Auth (o e-mail do perfil pode estar desatualizado)
   let usuario: { id: string; email?: string } | undefined

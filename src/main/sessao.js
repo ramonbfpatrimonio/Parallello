@@ -4,7 +4,7 @@
 //  - nuvem:   usuário da nuvem (ex.: "joao" -> joao@parallello.app). Os módulos liberados, a
 //             empresa e a licença vêm da nuvem. Depois do primeiro acesso, entra sem internet
 //             por até 7 dias (modo offline, com o que foi guardado neste computador).
-//  - master:  "administrador" + P@r@llell0 + data do computador (DDMMAAAA). Funciona sem internet,
+//  - master:  "administrador" + prefixo secreto + data do computador (DDMMAAAA). Funciona sem internet,
 //             para instalar e configurar. Com internet, também abre a sessão do super administrador
 //             na nuvem (Edge Function login-master). Os módulos do administrador ficam neste computador.
 //  - offline: usuário da nuvem sem internet (ver acima).

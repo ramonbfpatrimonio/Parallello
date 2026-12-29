@@ -19,8 +19,8 @@ Isso evita o erro 504 do GitHub ao baixar o Electron, o NSIS e o winCodeSign.
 
 ## Área do sistema (oculta)
 
-Pressione **Ctrl+Shift+B** e informe a senha do Parallello: `P@r@llell0` + data do computador no formato **DDMMAAAA**.
-Exemplo para 10/11/2026: `P@r@llell010112026`.
+Pressione **Ctrl+Shift+B** e informe a senha do Parallello: o prefixo secreto da senha master + data do computador no formato **DDMMAAAA**.
+
 A regra fica em `senhaDoDia()` no arquivo `electron/main.js`.
 
 A área tem três abas:

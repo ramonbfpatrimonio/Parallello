@@ -12,7 +12,14 @@ const fake = {
 };
 fake.BrowserWindow.getAllWindows = () => [];
 const orig = Module._load;
-Module._load = function (req, ...a) { return req === 'electron' ? fake : orig.call(this, req, ...a); };
+// senha master do Parallello simulada (a de verdade nunca aparece nos testes)
+const MASTER_TESTE = 'MasterDeTeste' + new Date().getDate();
+const masterFalso = { ehSenhaMaster: (s) => s === MASTER_TESTE };
+Module._load = function (req, ...a) {
+  if (req === 'electron') return fake;
+  if (/compartilhado[\\/]master(\.js)?$/.test(req)) return masterFalso;
+  return orig.call(this, req, ...a);
+};
 const criarModulo = require('../main/modulo.cjs');
 criarModulo({
   id: 'acompanhamento',
@@ -36,12 +43,8 @@ criarModulo({
   console.log('configuração bloqueada sem senha:', bloqueou);
   console.log('senha errada libera?', await call('config:desbloquear', 'errada'));
   const h = new Date();
-  const master = '@t1v0ERP10' + String(h.getDate()).padStart(2, '0') + String(h.getMonth() + 1).padStart(2, '0') + h.getFullYear();
-  console.log('senha antiga fixa libera?', await call('config:desbloquear', 'At1v0ERP10'));
-  console.log('master do dia (' + master + ') libera?', await call('config:desbloquear', master));
-  const ontem = new Date(h.getTime() - 864e5);
-  const masterOntem = '@t1v0ERP10' + String(ontem.getDate()).padStart(2, '0') + String(ontem.getMonth() + 1).padStart(2, '0') + ontem.getFullYear();
-  console.log('master de ontem libera?', await call('config:desbloquear', masterOntem));
+  const master = MASTER_TESTE;
+  console.log('master do Parallello libera?', await call('config:desbloquear', master));
   await call('config:desbloquear', master);
   d = await call('dados:obter');
   console.log('hash da senha vai para a tela?', JSON.stringify(d).includes('senhaConfigHash'));

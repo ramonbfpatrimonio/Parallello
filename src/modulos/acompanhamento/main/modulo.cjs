@@ -5,6 +5,7 @@ const store = require('./lib/store.cjs');
 const db = require('./lib/db.cjs');
 const { gerarExcel } = require('./lib/exportar.cjs');
 const crypto = require('crypto');
+const { ehSenhaMaster } = require('../../../compartilhado/master.js');
 
 // Módulo do Parallello: o processo principal original virou uma função que recebe o contexto
 // (IPC só deste módulo, pasta de dados, janela para os diálogos).
@@ -23,15 +24,8 @@ module.exports = function criarModulo(ctx) {
   let configLiberada = false; // área de configuração desbloqueada nesta sessão (Ctrl+Shift+B + senha)
 
   // ---------------- senha da área de configuração ----------------
-  // Senha master: "@t1v0ERP10" + data do computador em DDMMAAAA (ex.: 29/10/2026 -> @t1v0ERP1029102026).
-  // Muda todo dia e sempre funciona. Opcionalmente o administrador pode cadastrar uma senha própria,
-  // que passa a valer junto com a master.
-  const PREFIXO_MASTER = '@t1v0ERP10';
-  function senhaMasterDoDia(agora = new Date()) {
-    const dd = String(agora.getDate()).padStart(2, '0');
-    const mm = String(agora.getMonth() + 1).padStart(2, '0');
-    return PREFIXO_MASTER + dd + mm + agora.getFullYear();
-  }
+  // Senha master: a mesma do Parallello (prefixo secreto + data), conferida pelo resumo.
+  // Opcionalmente o administrador pode cadastrar uma senha própria, que passa a valer junto com a master.
   const hashSenha = (s) => crypto.createHash('sha256').update('acomp-vendas::' + String(s)).digest('hex');
   function igual(h1, h2) {
     const a = Buffer.from(h1, 'hex');
@@ -40,7 +34,7 @@ module.exports = function criarModulo(ctx) {
   }
   function senhaConfere(senha) {
     const digitada = hashSenha(senha);
-    if (igual(digitada, hashSenha(senhaMasterDoDia()))) return true;
+    if (ehSenhaMaster(String(senha ?? ''))) return true;
     const propria = (store.get().preferencias || {}).senhaConfigHash;
     return !!propria && igual(digitada, propria);
   }

@@ -21,6 +21,9 @@ const exigirArea = () => {
 };
 const ipcMain = { handle: (canal, fn) => ctx.ipc.handle(canal, fn) };
 const janela = () => ctx.janela();
+// arquivos exportados nesta sessão (os únicos que a tela pode pedir para abrir)
+const gerados = new Set();
+const gerado = (f) => { if (f) gerados.add(path.resolve(f)); return f; };
 // a tela do módulo (WebContentsView): é ela que vira PDF / vai para a impressora
 const tela = () => {
   const wc = ctx.webContents?.();
@@ -283,7 +286,7 @@ ipcMain.handle('exportar:excel', trata(async (payload) => {
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: aba.colunas.length } };
   }
   await wb.xlsx.writeFile(filePath);
-  return filePath;
+  return gerado(filePath);
 }));
 
 // ---------- Relatórios: PDF e impressão
@@ -320,7 +323,7 @@ ipcMain.handle('tela:pdf', trata(async ({ nomeArquivo, paisagem = true }) => {
   });
   fs.writeFileSync(filePath, pdf);
   shell.openPath(filePath);
-  return filePath;
+  return gerado(filePath);
 }));
 
 ipcMain.handle('tela:imprimir', trata(({ paisagem = true }) => new Promise((resolve, reject) => {
@@ -357,7 +360,7 @@ ipcMain.handle('relatorio:pdf', trata(async ({ html, nomeArquivo, paisagem }) =>
     });
     fs.writeFileSync(filePath, pdf);
     shell.openPath(filePath);
-    return filePath;
+    return gerado(filePath);
   } finally { fechar(); }
 }));
 
@@ -496,7 +499,13 @@ ipcMain.handle('serasa:testarAuth', trata(async ({ conexaoId, cfg }) => {
   return { ok: true, token: t ? `${t.slice(0, 8)}…` : '(sem autenticação)' };
 }));
 
-ipcMain.handle('arquivo:abrir', trata((p) => shell.openPath(p)));
+// só abre arquivos que este sistema gerou (exportações), nunca um caminho qualquer vindo da tela
+const EXT_ABRIR = new Set(['.xlsx', '.xls', '.csv', '.pdf', '.html', '.png', '.jpg', '.txt']);
+ipcMain.handle('arquivo:abrir', trata((p) => {
+  const alvo = path.resolve(String(p || ''));
+  if (!gerados.has(alvo) || !EXT_ABRIR.has(path.extname(alvo).toLowerCase())) throw new Error('Este arquivo não pode ser aberto por aqui.');
+  return shell.openPath(alvo);
+}));
 
 // ---------- Backup
 ipcMain.handle('backup:exportar', trata(async () => {
@@ -508,7 +517,7 @@ ipcMain.handle('backup:exportar', trata(async () => {
   });
   if (canceled || !filePath) return null;
   fs.writeFileSync(filePath, JSON.stringify(store.montarBackup(), null, 2), 'utf8');
-  return filePath;
+  return gerado(filePath);
 }));
 
 ipcMain.handle('backup:importar', trata(async () => {
@@ -559,7 +568,7 @@ ipcMain.handle('manual:salvar', trata(async () => {
   });
   if (canceled || !filePath) return null;
   fs.copyFileSync(caminhoManual(), filePath);
-  return filePath;
+  return gerado(filePath);
 }));
 
 return { encerrar: () => db.fechar?.() };

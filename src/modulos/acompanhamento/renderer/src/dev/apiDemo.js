@@ -26,9 +26,7 @@ export function criarApiDemo() {
     salvarPreferencias: async (p) => { dados = { ...dados, preferencias: { ...dados.preferencias, ...p } }; return dados; },
     testarBase: async () => { await espera(500); return { ok: true, banco: 'Hage.0001.Log', servidor: 'SERVIDOR', prevendas: 184233 }; },
     desbloquearConfig: async (senha) => {
-      const d = new Date();
-      const master = '@t1v0ERP10' + String(d.getDate()).padStart(2, '0') + String(d.getMonth() + 1).padStart(2, '0') + d.getFullYear();
-      const ok = senha === master;
+      const ok = senha === 'demo'; // só na demonstração do navegador (npm run dev)
       dados = { ...dados, configLiberada: ok };
       return ok;
     },

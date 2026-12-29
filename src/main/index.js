@@ -7,7 +7,7 @@
 //
 // Login único: quem entra no Parallello é o mesmo usuário em todos os sistemas (sessao.js).
 // Conexão única: o cadastro das conexões com o banco é um só (src/compartilhado/conexoes.ts).
-import { app, BrowserWindow, WebContentsView, Menu, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, WebContentsView, Menu, ipcMain, shell, session } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { CATALOGO } from '../modulos/catalogo.js';
@@ -323,6 +323,30 @@ function acompanharCarga(J, id, view) {
     posicionar(J);
     if (J.atual === id && !J.cobrindo && !wc.isDestroyed()) wc.focus();
     avisarMudanca(J);
+  });
+}
+
+// ---------------- segurança das telas ----------------
+// Permissões do navegador (câmera, microfone, localização...): o Electron libera tudo por padrão.
+// Aqui só passa o que os sistemas usam: copiar/colar, tela cheia e, só na Cobrança, o microfone
+// (transcrição de ligação). Qualquer outra coisa é negada.
+const PERMISSOES_LIVRES = new Set(['clipboard-sanitized-write', 'fullscreen']);
+function permitido(wc, permissao, detalhes) {
+  if (PERMISSOES_LIVRES.has(permissao)) return true;
+  if (permissao === 'media' && wc && moduloDaTela(wc.id) === 'cobranca') {
+    const tipos = detalhes?.mediaTypes ?? (detalhes?.mediaType ? [detalhes.mediaType] : []);
+    return tipos.every((t) => t === 'audio');
+  }
+  return false;
+}
+function protegerSessao() {
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((wc, permissao, responder, detalhes) => responder(permitido(wc, permissao, detalhes)));
+  ses.setPermissionCheckHandler((wc, permissao, _origem, detalhes) => permitido(wc, permissao, detalhes));
+  // nenhuma tela baixa arquivo sozinha para fora: o download pede onde salvar (padrão do Electron) — e
+  // nada de <webview> dentro das telas
+  app.on('web-contents-created', (_e, wc) => {
+    wc.on('will-attach-webview', (ev) => ev.preventDefault());
   });
 }
 
@@ -935,6 +959,7 @@ if (!app.requestSingleInstanceLock()) {
     // Alguns servidores (Supabase) recusam acentos no user agent: só ASCII.
     app.userAgentFallback = app.userAgentFallback.normalize('NFD').replace(/[^\x20-\x7E]/g, '');
     Menu.setApplicationMenu(null);
+    protegerSessao();
     prepararConexoes();
     sessao = criarSessao({
       pasta: app.getPath('userData'),

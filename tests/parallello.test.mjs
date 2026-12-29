@@ -13,8 +13,17 @@ function pastaTemp() {
 
 // Os arquivos do Parallello usam import/export: empacota com o esbuild antes de carregar
 // (funciona em qualquer versão do Node, sem depender de "type": "module").
+// A senha master de verdade nunca aparece aqui: os testes trocam o senha-master.json por um resumo
+// de um prefixo só de teste.
+const PREFIXO_TESTE = 'SoParaTeste42x'
+const { pbkdf2Sync: _pb } = await import('node:crypto')
+const SAL_TESTE = Buffer.from('sal-fixo-teste-123')
+const HASH_TESTE = `pbkdf2-sha256$10000$${SAL_TESTE.toString('base64')}$${_pb('PARALLELLO-master|' + PREFIXO_TESTE, SAL_TESTE, 10000, 32, 'sha256').toString('base64')}`
+const masterDeTeste = { name: 'master-de-teste', setup(b) {
+  b.onLoad({ filter: /senha-master\.json$/ }, () => ({ contents: JSON.stringify({ hash: HASH_TESTE }), loader: 'json' }))
+} }
 async function carregar(arquivo, opcoes = {}) {
-  const r = await build({ entryPoints: [arquivo], bundle: true, write: false, format: 'esm', platform: 'node', ...opcoes })
+  const r = await build({ entryPoints: [arquivo], bundle: true, write: false, format: 'esm', platform: 'node', ...opcoes, plugins: [masterDeTeste, ...(opcoes.plugins ?? [])] })
   const destino = path.join(pastaTemp(), path.basename(arquivo, '.js') + '.mjs')
   fs.writeFileSync(destino, r.outputFiles[0].text)
   return import(pathToFileURL(destino).href)
@@ -209,13 +218,27 @@ test('roteador: o mesmo canal em dois módulos chega a cada um pelo remetente', 
 
 // ---------------------------------------------------------------- login do Parallello
 
-test('senha master: administrador + P@r@llell0 + data do computador', () => {
+test('senha master: administrador + prefixo secreto + data do computador', () => {
   const dia = new Date(2026, 9, 30)
   assert.equal(dataMaster(dia), '30102026')
-  assert.equal(ehSenhaMaster('P@r@llell030102026', dia), true)
-  assert.equal(ehSenhaMaster('P@r@llell029102026', dia), false, 'data de outro dia não vale')
-  assert.equal(ehSenhaMaster('P@rallell030102026', dia), false, 'prefixo errado')
+  assert.equal(ehSenhaMaster(PREFIXO_TESTE + '30102026', dia), true)
+  assert.equal(ehSenhaMaster(PREFIXO_TESTE + '29102026', dia), false, 'data de outro dia não vale')
+  assert.equal(ehSenhaMaster('SoParaTeste43x30102026', dia), false, 'prefixo errado')
   assert.equal(ehSenhaMaster('30102026', dia), false)
+  assert.equal(ehSenhaMaster(PREFIXO_TESTE + '30102026', dia), true)
+})
+
+test('senha master: 5 erros seguidos bloqueiam por 1 minuto, até a senha certa', () => {
+  const t0 = new Date(2026, 9, 30, 10, 0, 0)
+  for (let i = 0; i < 5; i++) assert.equal(ehSenhaMaster('errada' + i + '30102026', t0), false)
+  assert.equal(ehSenhaMaster(PREFIXO_TESTE + '30102026', new Date(t0.getTime() + 30_000)), false, 'bloqueada')
+  assert.equal(ehSenhaMaster(PREFIXO_TESTE + '30102026', new Date(t0.getTime() + 61_000)), true, 'liberou depois de 1 minuto')
+})
+
+test('senha master de verdade configurada (node scripts/trocar-senha-master.mjs)', () => {
+  const cfg = JSON.parse(fs.readFileSync('src/compartilhado/senha-master.json', 'utf8'))
+  assert.match(String(cfg.hash ?? ''), /^pbkdf2-sha256\$\d{6,7}\$[A-Za-z0-9+/=]{16,}\$[A-Za-z0-9+/=]{40,}$/,
+    'A senha master não está configurada. Rode no terminal:  node scripts/trocar-senha-master.mjs')
 })
 
 const CATALOGO_TESTE = ['gerar-pre-venda', 'prevenda-ruptura', 'acompanhamento', 'pesquisa-relatorios', 'indicador-logistico'].map((id) => ({ id }))
@@ -226,7 +249,7 @@ function nuvemFalsa(extra = {}) {
 const hoje = () => {
   const d = new Date()
   const p = (n) => String(n).padStart(2, '0')
-  return `P@r@llell0${p(d.getDate())}${p(d.getMonth() + 1)}${d.getFullYear()}`
+  return `${PREFIXO_TESTE}${p(d.getDate())}${p(d.getMonth() + 1)}${d.getFullYear()}`
 }
 
 test('master sem internet: abre a configuração, começa sem módulos e libera para si mesmo', async () => {

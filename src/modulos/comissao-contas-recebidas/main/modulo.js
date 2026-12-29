@@ -53,7 +53,7 @@ module.exports = function criarModulo(ctx) {
     const st = store.configObter('colunasST', {}) || {};
     return { totalComST: st.totalComST === true, recebidoComST: st.recebidoComST !== false, somaPorBaixa: st.somaPorBaixa !== false };
   }
-  // Área de sistema (Ctrl+Shift+B): a senha master do Parallello (P@r@llell0 + data), conferida pelo hash
+  // Área de sistema (Ctrl+Shift+B): a senha master do Parallello (prefixo secreto + data), conferida pelo hash
   let sistemaLiberado = false;
   const exigirSistema = () => {
     if (!sistemaLiberado) throw new Error('Área de sistema bloqueada. Pressione Ctrl+Shift+B e informe a senha.');

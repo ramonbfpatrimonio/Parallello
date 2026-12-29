@@ -1,0 +1,4 @@
+{
+  "LEIA": "Gerado por: node scripts/trocar-senha-master.mjs  (nunca escreva a senha master em nenhum arquivo)",
+  "hash": "pbkdf2-sha256$310000$Naz4PHCpEiDdpSx9AuzR0Q==$v+2qPa9uOqhvdrtY11EU8txDSqZLa67NvdjBV/rW9lg="
+}

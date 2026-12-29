@@ -35,10 +35,10 @@ const partes = (n: string, aspas: (p: string) => string, forcar = false) =>
 export const DIALETOS: Record<TipoBancoErp, Dialeto> = {
   SQLSERVER_MESMO: { ph: (n) => `@p${n}`, nome: (n) => partes(n, (p) => `[${p.replace(/]/g, ']]')}]`, true), apelido: (n) => `[${n}]`, limitar: (s, n) => s.replace(/^\s*SELECT\s/i, `SELECT TOP ${n} `), texto: (e) => `LTRIM(RTRIM(CAST(${e} AS NVARCHAR(40))))` },
   SQLSERVER: { ph: (n) => `@p${n}`, nome: (n) => partes(n, (p) => `[${p.replace(/]/g, ']]')}]`, true), apelido: (n) => `[${n}]`, limitar: (s, n) => s.replace(/^\s*SELECT\s/i, `SELECT TOP ${n} `), texto: (e) => `LTRIM(RTRIM(CAST(${e} AS NVARCHAR(40))))` },
-  ORACLE: { ph: (n) => `:${n}`, nome: (n) => partes(n, (p) => `"${p}"`), apelido: (n) => `"${n}"`, limitar: (s, n) => `SELECT * FROM (${s}) WHERE ROWNUM <= ${n}`, texto: (e) => `TRIM(TO_CHAR(${e}))` },
-  POSTGRES: { ph: (n) => `$${n}`, nome: (n) => partes(n, (p) => `"${p}"`), apelido: (n) => `"${n}"`, limitar: (s, n) => `${s} LIMIT ${n}`, texto: (e) => `TRIM(CAST(${e} AS TEXT))` },
-  MYSQL: { ph: () => '?', nome: (n) => partes(n, (p) => `\`${p}\``, true), apelido: (n) => `\`${n}\``, limitar: (s, n) => `${s} LIMIT ${n}`, texto: (e) => `TRIM(CAST(${e} AS CHAR))` },
-  FIREBIRD: { ph: () => '?', nome: (n) => partes(n, (p) => `"${p}"`), apelido: (n) => `"${n}"`, limitar: (s, n) => s.replace(/^\s*SELECT\s/i, `SELECT FIRST ${n} `), texto: (e) => `TRIM(CAST(${e} AS VARCHAR(40)))` },
+  ORACLE: { ph: (n) => `:${n}`, nome: (n) => partes(n, (p) => `"${p.replace(/"/g, '""')}"`), apelido: (n) => `"${n}"`, limitar: (s, n) => `SELECT * FROM (${s}) WHERE ROWNUM <= ${n}`, texto: (e) => `TRIM(TO_CHAR(${e}))` },
+  POSTGRES: { ph: (n) => `$${n}`, nome: (n) => partes(n, (p) => `"${p.replace(/"/g, '""')}"`), apelido: (n) => `"${n}"`, limitar: (s, n) => `${s} LIMIT ${n}`, texto: (e) => `TRIM(CAST(${e} AS TEXT))` },
+  MYSQL: { ph: () => '?', nome: (n) => partes(n, (p) => `\`${p.replace(/`/g, '``')}\``, true), apelido: (n) => `\`${n}\``, limitar: (s, n) => `${s} LIMIT ${n}`, texto: (e) => `TRIM(CAST(${e} AS CHAR))` },
+  FIREBIRD: { ph: () => '?', nome: (n) => partes(n, (p) => `"${p.replace(/"/g, '""')}"`), apelido: (n) => `"${n}"`, limitar: (s, n) => s.replace(/^\s*SELECT\s/i, `SELECT FIRST ${n} `), texto: (e) => `TRIM(CAST(${e} AS VARCHAR(40)))` },
 };
 
 export const NOME_TIPO: Record<TipoBancoErp, string> = {

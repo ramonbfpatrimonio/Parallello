@@ -14,7 +14,10 @@ conexões com o banco e liberação de módulos ficam aqui e valem para todos os
 2. **Edge Functions → admin-usuarios** → substitua pelo novo `functions/admin-usuarios/index.ts` → **Deploy**.
    Agora cria usuários pelo nome de login (ex.: `joao` vira `joao@parallello.app` por dentro).
 3. **Edge Functions → login-master** → substitua pelo novo `functions/login-master/index.ts` → **Deploy**.
-   Agora aceita o usuário `administrador` com a senha master do Parallello.
+   Aceita o usuário `administrador` com a senha master do Parallello. A senha master não fica no código:
+   rode `node scripts/trocar-senha-master.mjs` e cole o valor mostrado em **Edge Functions → Secrets**,
+   nome `PARALLELLO_MASTER_HASH`. Sem esse segredo, o login master pela nuvem fica desligado.
+   Erros seguidos bloqueiam por 15 minutos (tabela `master_tentativas`, criada pela `migrations/009_seguranca.sql`).
 4. (Opcional) **Edge Functions → Secrets** → `PARALLELLO_SUPER_EMAIL` = e-mail da sua conta de super administrador.
    É a conta que a senha master abre na nuvem. Sem o segredo, usa o super administrador ativo mais antigo.
 
@@ -26,7 +29,7 @@ conexões com o banco e liberação de módulos ficam aqui e valem para todos os
 
 | Quem | Usuário | Senha |
 |---|---|---|
-| Suporte (você) | `administrador` | `P@r@llell0` + data do computador (DDMMAAAA) |
+| Suporte (você) | `administrador` | o prefixo secreto da senha master + data do computador (DDMMAAAA) |
 | Usuários novos | o nome de login criado em Configuração > Usuários (ex.: `joao`) | a definida no cadastro |
 | Usuários antigos do Gerar Pré-Venda | o e-mail de sempre | a de sempre |
 

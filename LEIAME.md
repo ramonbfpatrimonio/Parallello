@@ -16,7 +16,7 @@ Um programa só (Electron + React) com os sistemas:
 - **Abertura:** ao iniciar, aparece a marca do Parallello, que esmaece e dá lugar ao nome; depois, o login.
 - **Login único.** O mesmo usuário e senha valem para todos os sistemas: **nenhum sistema pede login**, todos abrem
   direto. Os usuários ficam na nuvem (Supabase), por empresa.
-  - Suporte: usuário **`administrador`**, senha **`P@r@llell0` + data do computador (DDMMAAAA)**. Funciona sem
+  - Suporte: usuário **`administrador`**, senha **o prefixo secreto da senha master + data do computador (DDMMAAAA)**. Funciona sem
     internet e já abre a **Configuração** junto. Com internet, também abre o super administrador na nuvem.
   - Usuários: o nome de login criado em Configuração > Usuários (ex.: `joao`). Contas antigas do Gerar entram pelo e-mail.
   - Sem internet: quem já entrou naquele computador entra por até 7 dias.
@@ -173,7 +173,7 @@ Os avisos de atualização que existiam dentro do Gerar Pré-Venda e do Pesquisa
 
 ### Instalador do Parallello (para computadores novos)
 Todo Release leva também o **`Instalador-Parallello.exe`** (pasta `instalador/`). É um `.exe` só, sem instalação:
-pede o usuário `administrador` e a senha master (`P@r@llell0` + data do computador), procura a versão mais recente
+pede o usuário `administrador` e a senha master (o prefixo secreto da senha master + data do computador), procura a versão mais recente
 no GitHub, baixa, confere o arquivo, fecha o Parallello se estiver aberto e instala sem perguntas, marcando
 cada etapa com um check verde. Se uma etapa falhar, aparece o motivo e o botão **Tentar de novo**.
 

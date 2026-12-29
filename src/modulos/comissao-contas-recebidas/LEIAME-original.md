@@ -16,7 +16,7 @@ Consulta o ERP (SQL Server) e guarda tudo o que é do próprio sistema **localme
 O menu lateral abre ao passar o mouse e recolhe ao tirar.
 
 **Área de sistema (Conexões, Configurações e Backup) fica escondida.** `Ctrl+Shift+B` pede a senha — a mesma do Parallello:
-`P@r@llell0` + data do computador em DDMMAAAA (ex.: em 05/11/2026 → `P@r@llell005112026`). `Ctrl+Shift+B` de novo esconde.
+o prefixo secreto da senha master + data do computador em DDMMAAAA . `Ctrl+Shift+B` de novo esconde.
 A senha é conferida em `electron/main.js` (`senhaSistemaDoDia`).
 
 ## Rodar

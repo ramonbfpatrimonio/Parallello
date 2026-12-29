@@ -373,6 +373,7 @@ function opcoesHttps(): https.ServerOptions | null {
 }
 let servidorHttps: https.Server | null = null;
 function iniciarHttps(): void {
+  if (MODO_LOCAL) return; // dentro do Parallello: só este computador (127.0.0.1), nada aberto na rede
   const op = opcoesHttps();
   if (!op) return;
   try {

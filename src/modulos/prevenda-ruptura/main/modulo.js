@@ -9,6 +9,7 @@ const db = DEMO ? require('./mock') : require('./db');
 
 // Módulo do Parallello: o processo principal original virou uma função que recebe o contexto
 // (IPC só deste módulo, pasta de dados, janela para os diálogos).
+const { ehSenhaMaster } = require('../../../compartilhado/master.js');
 module.exports = function criarModulo(ctx) {
   const ipcMain = ctx.ipc;
   store.definirPasta(ctx.pastaDados);
@@ -73,17 +74,8 @@ module.exports = function criarModulo(ctx) {
     return u;
   };
   const NA_CONFIG_PARALLELLO = 'As conexões e os usuários agora ficam no Parallello: conexões em Ctrl+Shift+B na tela inicial, usuários em "Liberar módulos".';
-  // Senha master fixa: '@t1v0ERP10' + data do computador (DDMMAAAA). Ex.: 29/10/2026 -> @t1v0ERP1029102026
-  function senhaMasterDoDia(d = new Date()) {
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    return `@t1v0ERP10${dd}${mm}${d.getFullYear()}`;
-  }
-  function confereMaster(senha) {
-    const a = Buffer.from(String(senha || ''), 'utf8');
-    const b = Buffer.from(senhaMasterDoDia(), 'utf8');
-    return a.length === b.length && require('crypto').timingSafeEqual(a, b);
-  }
+  // Senha master: a mesma do Parallello (prefixo secreto + data), conferida pelo resumo
+  const confereMaster = (senha) => ehSenhaMaster(String(senha || ''));
   const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   // --------------------------------------------------------------
